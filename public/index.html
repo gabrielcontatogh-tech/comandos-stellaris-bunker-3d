@@ -554,6 +554,19 @@
         </div>
       </div>
     </div>
+
+    <div id="marker-radio" class="wr3d-marker" onclick="navigateTo('radio')" onmouseenter="warRoom3D?.setHoverStation('radio')" onmouseleave="warRoom3D?.setHoverStation(null)">
+      <div class="wr3d-pill" style="border-color: rgba(52,211,153,0.45);">
+        <span class="relative flex h-2.5 w-2.5 shrink-0">
+          <span class="beacon-ring absolute inline-flex h-full w-full rounded-full bg-emerald-400"></span>
+          <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-300"></span>
+        </span>
+        <div>
+          <div class="text-emerald-200">📡 Rádio Militar</div>
+          <span class="wr3d-sub">Intel da Partida • Mapa &amp; Bot</span>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- MODAL DE TUTORIAL INTERATIVO (COMO USAR CADA ABA) -->
@@ -714,6 +727,9 @@
         <button onclick="navigateTo('computer', 'calculator')" id="dock-calculator" class="relative z-10 px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-medium text-slate-400 hover:text-slate-200 whitespace-nowrap transition-colors">
           🧮 <span class="sm:hidden">Calc.</span><span class="hidden sm:inline">Calculadora</span>
         </button>
+        <button onclick="navigateTo('radio')" id="dock-radio" class="relative z-10 px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-medium text-emerald-300 hover:text-emerald-200 whitespace-nowrap transition-colors">
+          📡 <span class="sm:hidden">Rádio</span><span class="hidden sm:inline">Rádio Intel</span>
+        </button>
       </nav>
     </div>
   </header>
@@ -859,98 +875,18 @@
         </div>
       </div>
 
-      <!-- CARD 2B: INTELIGÊNCIA DA PARTIDA (ESTILO MANOLO: TOP 10, ECONOMIA, CLÃS, COLIGAÇÕES, MORAL E ESPIÕES) -->
-      <div class="surface-1 rounded-2xl p-4 sm:p-6 border border-emerald-500/25 space-y-5">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <!-- ATALHO COMPACTO PARA A ABA EXCLUSIVA DO RÁDIO MILITAR -->
+      <div class="surface-1 rounded-2xl p-4 border border-emerald-500/25 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center text-lg">📡</span>
           <div>
-            <div class="flex items-center gap-2">
-              <span class="text-[10px] font-mono uppercase tracking-widest px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Inteligência Estilo Manolo</span>
-              <span id="intel-source-badge" class="text-[10px] font-mono text-slate-400">Base #g10974416 (clique em 📡 ID Live para sincronizar)</span>
-            </div>
-            <h3 class="font-cinzel text-base sm:text-lg font-bold text-white mt-1">
-              Ranking Top 10, Economia, Clãs, Moral &amp; Espiões
-            </h3>
-          </div>
-          <button onclick="openSyncModal()" class="btn-fluid px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/30 text-xs font-semibold flex items-center gap-1.5 self-start sm:self-auto">
-            <span>📡</span><span>Atualizar Partida</span>
-          </button>
-        </div>
-
-        <!-- KPIs Rápidos -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div class="rounded-xl bg-black/35 border border-white/10 p-3">
-            <div class="text-[10px] font-mono uppercase text-slate-400">Coligações Ativas</div>
-            <div id="intel-kpi-coalitions" class="font-mono text-xl font-bold text-brass-300 mt-0.5">2</div>
-          </div>
-          <div class="rounded-xl bg-black/35 border border-white/10 p-3">
-            <div class="text-[10px] font-mono uppercase text-slate-400">Clãs na Partida</div>
-            <div id="intel-kpi-clans" class="font-mono text-xl font-bold text-sky-300 mt-0.5">2</div>
-          </div>
-          <div class="rounded-xl bg-black/35 border border-white/10 p-3">
-            <div class="text-[10px] font-mono uppercase text-slate-400">Moral Média Global</div>
-            <div id="intel-kpi-morale" class="font-mono text-xl font-bold text-emerald-300 mt-0.5">78%</div>
-          </div>
-          <div class="rounded-xl bg-black/35 border border-white/10 p-3">
-            <div class="text-[10px] font-mono uppercase text-slate-400">Províncias c/ Espiões</div>
-            <div id="intel-kpi-spies" class="font-mono text-xl font-bold text-rose-300 mt-0.5">3</div>
+            <div class="text-xs font-cinzel font-bold text-emerald-300">Rádio Militar — Aba Exclusiva de Inteligência da Partida</div>
+            <div class="text-[11px] text-slate-400">Mapa interativo universal (Espiões, Moral, Recursos, Coligações, Alianças 3+, Mais Temidos, Exército, Riqueza, KDA) + Ranking, Clãs e Jornal.</div>
           </div>
         </div>
-
-        <!-- Grade: Top 10 (7 cols) + Clãs & Coligações (5 cols) -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <!-- TOP 10 MELHORES PONTUADOS -->
-          <div class="lg:col-span-7 rounded-xl border border-white/10 bg-[#080d16]/85 overflow-hidden">
-            <div class="px-4 py-2.5 border-b border-white/10 flex items-center justify-between">
-              <span class="font-cinzel text-xs sm:text-sm font-bold text-brass-300">🏆 Top 10 Melhores Pontuados &amp; Economia</span>
-              <span class="text-[10px] font-mono text-slate-400">Pts • Econ • Moral</span>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-xs text-left border-collapse">
-                <thead>
-                  <tr class="border-b border-white/10 text-[10px] font-mono uppercase text-slate-400">
-                    <th class="py-2 px-3">#</th>
-                    <th class="py-2 px-2">Jogador / País</th>
-                    <th class="py-2 px-2">Clã</th>
-                    <th class="py-2 px-2 text-right">Pts</th>
-                    <th class="py-2 px-2 text-right">Econ.</th>
-                    <th class="py-2 px-3 text-right">Moral</th>
-                  </tr>
-                </thead>
-                <tbody id="intel-top10-tbody" class="divide-y divide-white/5"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- CLÃS, COLIGAÇÕES E ESPIÕES -->
-          <div class="lg:col-span-5 space-y-4">
-            <!-- Clãs (Nome + Qtd de pessoas por clã) -->
-            <div class="rounded-xl border border-white/10 bg-[#080d16]/85 p-3.5 space-y-2.5">
-              <div class="flex items-center justify-between">
-                <span class="font-cinzel text-xs sm:text-sm font-bold text-sky-300">🛡️ Clãs &amp; Jogadores por Clã</span>
-                <span id="intel-clans-subtitle" class="text-[10px] font-mono text-slate-400">Ativos</span>
-              </div>
-              <div id="intel-clans-list" class="space-y-1.5 text-xs"></div>
-            </div>
-
-            <!-- Coligações -->
-            <div class="rounded-xl border border-white/10 bg-[#080d16]/85 p-3.5 space-y-2.5">
-              <div class="flex items-center justify-between">
-                <span class="font-cinzel text-xs sm:text-sm font-bold text-brass-300">🤝 Coligações na Partida</span>
-                <span id="intel-coalitions-count-badge" class="text-[10px] font-mono text-brass-200 bg-brass-500/15 px-2 py-0.5 rounded">2 coligações</span>
-              </div>
-              <div id="intel-coalitions-list" class="space-y-1.5 text-xs"></div>
-            </div>
-
-            <!-- Províncias com Espiões -->
-            <div class="rounded-xl border border-rose-500/25 bg-rose-950/15 p-3.5 space-y-2.5">
-              <div class="flex items-center justify-between">
-                <span class="font-cinzel text-xs sm:text-sm font-bold text-rose-300">🕵️ Províncias com Espiões</span>
-                <span class="text-[10px] font-mono text-slate-400">Intel / Sabotagem</span>
-              </div>
-              <div id="intel-spies-list" class="space-y-1.5 text-xs max-h-44 overflow-y-auto pr-1"></div>
-            </div>
-          </div>
-        </div>
+        <button onclick="navigateTo('radio')" class="btn-fluid px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-void font-bold text-xs whitespace-nowrap">
+          Abrir Rádio Militar →
+        </button>
       </div>
 
       <!-- CARD 3 (EXPANSÍVEL): TEATRO EM GRUPO & PLANO DO BANCO (mantém a tela limpa!) -->
@@ -1331,6 +1267,174 @@
         </div>
       </div>
     </section>
+    <!-- ===================================================================== -->
+    <!-- ESTAÇÃO 04: RÁDIO MILITAR — ABA EXCLUSIVA DE INTELIGÊNCIA DA PARTIDA  -->
+    <!-- ===================================================================== -->
+    <section id="view-radio" class="station-view hidden space-y-5">
+      <!-- Cabeçalho do Rádio Militar -->
+      <div class="surface-1 rounded-2xl p-4 sm:p-5 border border-emerald-500/30 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[10px] font-mono uppercase tracking-widest px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Estação 04 • Rádio Militar</span>
+            <span id="intel-source-badge" class="text-[10px] font-mono text-slate-400">Base #g10974416</span>
+          </div>
+          <h2 class="font-cinzel text-lg sm:text-xl font-bold text-white mt-1">
+            Central de Inteligência da Partida &amp; Mapa Radar Universal
+          </h2>
+          <p class="text-xs text-slate-400">Passe o mouse sobre qualquer província/país no mapa para inspecionar moral, recursos, exército, riqueza, KDA, clã e espiões.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="radio-demo-map-select" onchange="loadDemoScenarioMap(this.value)" class="px-3 py-2 rounded-xl text-xs bg-black/50 border border-white/15 text-brass-200 font-mono focus:outline-none">
+            <option value="live">🗺️ Mapa Atual / Sincronizado</option>
+            <option value="balkans3x3">📍 Demo: Torneio 3x3 Balcãs (#g10974416)</option>
+            <option value="greatwar31">📍 Demo: Grande Guerra (31 Jogadores)</option>
+            <option value="world100">📍 Demo: Mapa Mundial (100 Jogadores)</option>
+          </select>
+          <button onclick="openSyncModal()" class="btn-fluid px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-void font-bold text-xs flex items-center gap-1.5">
+            <span>📡</span><span>Sincronizar Partida</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- KPIs Rápidos da Partida -->
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div class="surface-1 rounded-xl p-3 border border-white/10">
+          <div class="text-[10px] font-mono uppercase text-slate-400">Coligações</div>
+          <div id="intel-kpi-coalitions" class="font-mono text-xl font-bold text-brass-300 mt-0.5">2</div>
+        </div>
+        <div class="surface-1 rounded-xl p-3 border border-white/10">
+          <div class="text-[10px] font-mono uppercase text-slate-400">Clãs (3+ no Mapa)</div>
+          <div id="intel-kpi-clans" class="font-mono text-xl font-bold text-sky-300 mt-0.5">2</div>
+        </div>
+        <div class="surface-1 rounded-xl p-3 border border-white/10">
+          <div class="text-[10px] font-mono uppercase text-slate-400">Moral Média</div>
+          <div id="intel-kpi-morale" class="font-mono text-xl font-bold text-emerald-300 mt-0.5">78%</div>
+        </div>
+        <div class="surface-1 rounded-xl p-3 border border-white/10">
+          <div class="text-[10px] font-mono uppercase text-slate-400">Províncias c/ Espião</div>
+          <div id="intel-kpi-spies" class="font-mono text-xl font-bold text-rose-300 mt-0.5">3</div>
+        </div>
+        <div class="surface-1 rounded-xl p-3 border border-white/10 col-span-2 sm:col-span-1">
+          <div class="text-[10px] font-mono uppercase text-slate-400">Mais Temido</div>
+          <div id="intel-kpi-feared" class="font-mono text-sm font-bold text-fuchsia-300 mt-1 truncate">--</div>
+        </div>
+      </div>
+
+      <!-- BARRA DE FILTROS DO MAPA INTERATIVO -->
+      <div class="surface-1 rounded-2xl p-3.5 sm:p-4 border border-white/10 space-y-3">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 mr-1">Filtros:</span>
+          <button onclick="setRadioFilter('spies')" id="rf-spies" class="btn-fluid px-3 py-1.5 rounded-xl text-xs font-semibold surface-3 text-rose-300">🕵️ Espiões</button>
+          <button onclick="setRadioFilter('morale')" id="rf-morale" class="btn-fluid px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/25 text-emerald-200">🌡️ Moral</button>
+          <button onclick="setRadioFilter('resources')" id="rf-resources" class="btn-fluid px-3 py-1.5 rounded-xl text-xs font-semibold surface-3 text-amber-200">📦 Recursos</button>
+          <button onclick="setRadioFilter('coalitions')" id="rf-coalitions" class="btn-fluid px-3 py-1.5 rounded-xl text-xs font-semibold surface-3 text-sky-300">🤝 Coligações</button>
+          <button onclick="setRadioFilter('alliances')" id="rf-alliances" class="btn-fluid px-3 py-1.5 rounded-xl text-xs font-semibold surface-3 text-indigo-300">🛡️ Alianças (3+)</button>
+          <span class="hidden sm:inline text-white/15 mx-1">|</span>
+          <button onclick="setRadioFilter('feared')" id="rf-feared" class="btn-fluid px-3 py-1.5 rounded-xl text-xs font-semibold surface-3 text-fuchsia-300">💀 Mais Temidos</button>
+          <button onclick="setRadioFilter('army')" id="rf-army" class="btn-fluid px-3 py-1.5 rounded-xl text-xs font-semibold surface-3 text-orange-300">🪖 Maior Exército</button>
+          <button onclick="setRadioFilter('richest')" id="rf-richest" class="btn-fluid px-3 py-1.5 rounded-xl text-xs font-semibold surface-3 text-yellow-300">💰 Mais Ricos</button>
+          <button onclick="setRadioFilter('kda')" id="rf-kda" class="btn-fluid px-3 py-1.5 rounded-xl text-xs font-semibold surface-3 text-teal-300">⚔️ KDA (+/-)</button>
+        </div>
+
+        <!-- Sub-controle: Seletor de Recurso (aparece só no filtro Recursos) -->
+        <div id="radio-resource-bar" class="hidden flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
+          <span class="text-[11px] font-mono text-slate-400">Recurso:</span>
+          <select id="radio-resource-select" onchange="drawRadioMap()" class="px-3 py-1.5 rounded-xl text-xs bg-black/50 border border-white/15 text-amber-200 focus:outline-none">
+            <option value="all">Todos os Recursos (por cor)</option>
+            <option value="grain">🌾 Grãos</option>
+            <option value="fish">🐟 Peixe</option>
+            <option value="iron">⛏️ Ferro</option>
+            <option value="lumber">🪵 Madeira</option>
+            <option value="coal">🪨 Carvão</option>
+            <option value="oil">🛢️ Petróleo</option>
+            <option value="gas">🔥 Gás</option>
+          </select>
+        </div>
+
+        <!-- Sub-controle: Alianças com >= 3 jogadores no mapa (aparece só no filtro Alianças) -->
+        <div id="radio-alliance-bar" class="hidden flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
+          <span class="text-[11px] font-mono text-indigo-300">Alianças com 3+ jogadores no mapa:</span>
+          <div id="radio-alliance-chips" class="flex flex-wrap items-center gap-1.5"></div>
+        </div>
+      </div>
+
+      <!-- MAPA INTERATIVO UNIVERSAL (CANVAS PAN/ZOOM + TOOLTIP HOVER) -->
+      <div class="surface-1 rounded-3xl border border-emerald-500/25 overflow-hidden relative">
+        <div class="px-4 py-2.5 border-b border-white/10 bg-black/35 flex flex-wrap items-center justify-between gap-2">
+          <div id="radio-map-legend" class="flex flex-wrap items-center gap-3 text-[11px] text-slate-300"></div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="zoomRadioMap(1.25)" class="btn-fluid w-7 h-7 rounded-lg surface-2 text-slate-100 text-xs font-bold">＋</button>
+            <button onclick="zoomRadioMap(0.8)" class="btn-fluid w-7 h-7 rounded-lg surface-2 text-slate-100 text-xs font-bold">－</button>
+            <button onclick="resetRadioMapView()" class="btn-fluid px-2.5 h-7 rounded-lg surface-2 text-slate-300 text-[11px] font-medium">Centralizar</button>
+          </div>
+        </div>
+
+        <div id="radio-map-stage" class="relative w-full h-[380px] sm:h-[470px] bg-[#060b14] overflow-hidden cursor-grab active:cursor-grabbing select-none">
+          <canvas id="radio-map-canvas" class="w-full h-full block"></canvas>
+          <!-- Tooltip Tático Flutuante ao passar o mouse -->
+          <div id="radio-map-tooltip" class="hidden pointer-events-none absolute z-30 w-64 rounded-2xl bg-[#09111f]/95 border border-emerald-400/40 p-3 shadow-2xl text-xs text-slate-200 space-y-1.5"></div>
+        </div>
+      </div>
+
+      <!-- TABELAS EMBAIXO: RANKING, CLÃS, COLIGAÇÕES E JORNAL -->
+      <div class="surface-1 rounded-2xl border border-white/10 overflow-hidden">
+        <div class="px-4 pt-3 pb-2.5 border-b border-white/10 flex flex-wrap items-center gap-2 bg-black/25">
+          <button onclick="setRadioTableTab('ranking')" id="rtab-ranking" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-brass-500/25 text-brass-200">🏆 Ranking (Top 10 &amp; Geral)</button>
+          <button onclick="setRadioTableTab('clans')" id="rtab-clans" class="px-3.5 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white">🛡️ Clãs na Partida</button>
+          <button onclick="setRadioTableTab('coalitions')" id="rtab-coalitions" class="px-3.5 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white">🤝 Coligações</button>
+          <button onclick="setRadioTableTab('newspaper')" id="rtab-newspaper" class="px-3.5 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white">📰 Jornal (KDA &amp; Eventos)</button>
+        </div>
+
+        <!-- TABELA 1: RANKING -->
+        <div id="rp-ranking" class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="border-b border-white/10 text-[10px] font-mono uppercase text-slate-400 bg-black/20">
+                <th class="py-2.5 px-3">#</th>
+                <th class="py-2.5 px-3">Jogador / País</th>
+                <th class="py-2.5 px-3">Clã / Aliança</th>
+                <th class="py-2.5 px-3 text-right">Pts</th>
+                <th class="py-2.5 px-3 text-right">Economia</th>
+                <th class="py-2.5 px-3 text-right">Exército</th>
+                <th class="py-2.5 px-3 text-right">KDA</th>
+                <th class="py-2.5 px-3 text-right">Moral</th>
+                <th class="py-2.5 px-3 text-right">Ameaça</th>
+              </tr>
+            </thead>
+            <tbody id="intel-top10-tbody" class="divide-y divide-white/5"></tbody>
+          </table>
+        </div>
+
+        <!-- TABELA 2: CLÃS -->
+        <div id="rp-clans" class="hidden p-4 space-y-3">
+          <div class="text-xs text-slate-400">Alianças/Clãs com <strong class="text-indigo-300">3 ou mais jogadores</strong> podem ser destacadas diretamente no mapa interativo acima.</div>
+          <div id="intel-clans-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
+
+        <!-- TABELA 3: COLIGAÇÕES -->
+        <div id="rp-coalitions" class="hidden p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-slate-400">Coligações diplomáticas ativas na partida.</span>
+            <span id="intel-coalitions-count-badge" class="text-[11px] font-mono text-brass-200 bg-brass-500/15 px-2.5 py-1 rounded-lg">2 coligações</span>
+          </div>
+          <div id="intel-coalitions-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+        </div>
+
+        <!-- TABELA 4: JORNAL (BAIXAS, KDA & ESPIÕES) -->
+        <div id="rp-newspaper" class="hidden p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-7 space-y-2.5">
+            <div class="font-cinzel text-xs sm:text-sm font-bold text-brass-300">📰 Manchetes &amp; Relatório de Baixas (Jornal)</div>
+            <div id="intel-newspaper-list" class="space-y-2 text-xs"></div>
+          </div>
+          <div class="lg:col-span-5 space-y-2.5">
+            <div class="font-cinzel text-xs sm:text-sm font-bold text-rose-300">🕵️ Províncias com Espiões Detectados</div>
+            <div id="intel-spies-list" class="space-y-2 text-xs"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <!-- RODAPÉ MINIMALISTA -->
@@ -1507,7 +1611,7 @@
     }
 
     function setDockActive(dockKey) {
-      ["room", "mural", "map", "production", "calculator"].forEach(k => {
+      ["room", "mural", "map", "production", "calculator", "radio"].forEach(k => {
         const dockBtn = document.getElementById(`dock-${k}`);
         if (!dockBtn) return;
         if (k === dockKey) {
@@ -1552,7 +1656,7 @@
         backBtn.classList.add("hidden");
         topHeader?.classList.remove("header-station-mode");
         overlay.classList.add("is-room-mode");
-        ["mural", "map", "computer"].forEach(id => {
+        ["mural", "map", "computer", "radio"].forEach(id => {
           document.getElementById(`view-${id}`)?.classList.add("hidden");
         });
         hud.classList.remove("is-hidden");
@@ -1560,14 +1664,14 @@
         return;
       }
 
-      // Entrando em uma estação (Quadro, Mapa ou Computador)
+      // Entrando em uma estação (Quadro, Mapa, Computador ou Rádio Militar)
       hud.classList.add("is-hidden");
       backBtn.classList.remove("hidden");
       topHeader?.classList.add("header-station-mode");
 
       const openStationUI = () => {
         overlay.classList.remove("is-room-mode");
-        ["mural", "map", "computer"].forEach(id => {
+        ["mural", "map", "computer", "radio"].forEach(id => {
           const view = document.getElementById(`view-${id}`);
           if (!view) return;
           if (id === stationId) {
@@ -1591,6 +1695,13 @@
           switchComputerTab(computerTab, true);
           renderDataTable();
           updateEmpireCalc();
+        }
+        if (stationId === "radio") {
+          renderIntelPanel();
+          setTimeout(() => {
+            initRadioMapCanvas();
+            drawRadioMap();
+          }, 40);
         }
       };
 
@@ -2067,163 +2178,812 @@
     }
 
     // -------------------------------------------------------------------------
-    // 5B. SINCRONIZAÇÃO & PAINEL DE INTELIGÊNCIA (ESTILO MANOLO)
+    // 5B. RÁDIO MILITAR — MAPA INTERATIVO UNIVERSAL + INTELIGÊNCIA DA PARTIDA
     // -------------------------------------------------------------------------
     let LIVE_INTEL = null;
+    let RADIO_FILTER = "morale";
+    let RADIO_SELECTED_ALLIANCE = null;
+    let RADIO_TABLE_TAB = "ranking";
+    let RADIO_MAP_STATE = {
+      inited: false,
+      scale: 1,
+      tx: 0,
+      ty: 0,
+      isDragging: false,
+      lastX: 0,
+      lastY: 0,
+      hoveredProv: null,
+      screenPoints: [],
+    };
 
-    function buildDefaultIntel() {
-      const top10 = [...NATIONS]
-        .map((n, idx) => {
-          const a = getAssignmentForNation(n.name);
-          const avgMorale = n.type === "Jogável" ? (82 - (idx % 3) * 4) : (64 + (idx % 4) * 5);
+    const RES_META = {
+      grain:  { label: "Grãos",    icon: "🌾", color: "#eab308" },
+      fish:   { label: "Peixe",    icon: "🐟", color: "#38bdf8" },
+      iron:   { label: "Ferro",    icon: "⛏️", color: "#94a3b8" },
+      lumber: { label: "Madeira",  icon: "🪵", color: "#a16207" },
+      coal:   { label: "Carvão",   icon: "🪨", color: "#475569" },
+      oil:    { label: "Petróleo", icon: "🛢️", color: "#a855f7" },
+      gas:    { label: "Gás",      icon: "🔥", color: "#f97316" },
+    };
+
+    const COALITION_COLORS = ["#f43f5e", "#0ea5e9", "#10b981", "#f59e0b", "#a855f7", "#ec4899", "#14b8a6", "#84cc16"];
+
+    // Gera províncias distribuídas para cenários de demonstração ou mapas sem coordenadas
+    function generateScenarioProvinces(nationsList, seed = 1914) {
+      let s = seed;
+      const rand = () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
+      const resKeys = Object.keys(RES_META);
+      const provinces = [];
+      const countN = nationsList.length;
+      const cols = Math.ceil(Math.sqrt(countN * 1.45));
+      const rows = Math.ceil(countN / cols);
+
+      nationsList.forEach((n, idx) => {
+        const gx = idx % cols;
+        const gy = Math.floor(idx / cols);
+        const cx = 120 + (gx + 0.5) * (760 / cols) + (rand() - 0.5) * (240 / cols);
+        const cy = 90 + (gy + 0.5) * (420 / Math.max(rows, 1)) + (rand() - 0.5) * (150 / Math.max(rows, 1));
+        const pCount = Math.max(2, Math.min(n.provinces || 4, 8));
+        const spread = Math.max(28, 125 / Math.sqrt(countN));
+
+        for (let i = 0; i < pCount; i++) {
+          const ang = (i / pCount) * Math.PI * 2 + rand() * 0.45;
+          const dist = i === 0 ? 0 : spread * (0.55 + rand() * 0.6);
+          const x = Math.max(45, Math.min(955, cx + Math.cos(ang) * dist));
+          const y = Math.max(45, Math.min(555, cy + Math.sin(ang) * dist));
+          const morale = Math.max(18, Math.min(100, Math.round((n.avgMorale ?? 75) + (rand() - 0.5) * 26)));
+          const res = resKeys[Math.floor(rand() * resKeys.length)];
+          provinces.push({
+            id: `${idx}-${i}`,
+            name: i === 0 ? `${n.name} (Capital)` : `${n.name} Setor ${i + 1}`,
+            x, y,
+            ownerID: n.playerID ?? idx + 1,
+            ownerName: n.name,
+            playerName: n.playerName,
+            clan: n.clan || "Sem Clã",
+            coalition: n.coalition || "Sem Coligação",
+            morale,
+            resource: res,
+            doubleResource: i === 0 || rand() > 0.78,
+            army: n.army ?? 120,
+            econScore: n.econScore ?? 1000,
+            kills: n.kills ?? 0,
+            deaths: n.deaths ?? 0,
+            kda: n.kda ?? 1.0,
+            threat: n.threat ?? 50,
+            spies: [],
+          });
+        }
+      });
+      return provinces;
+    }
+
+    function buildScenarioPreset(kind) {
+      if (kind === "greatwar31" || kind === "world100") {
+        const isWorld = kind === "world100";
+        const baseCountries = isWorld
+          ? ["Brasil", "Argentina", "EUA Sul", "Canadá", "Alemanha", "França", "Reino Unido", "Itália", "Espanha", "Polônia", "Rússia", "Turquia", "Egito", "África do Sul", "Índia", "China", "Japão", "Austrália", "México", "Colômbia", "Suécia", "Ucrânia", "Arábia", "Indonésia"]
+          : ["Império Alemão", "França", "Reino Unido", "Império Russo", "Áustria-Hungria", "Itália", "Império Otomano", "Espanha", "Suécia", "Marrocos", "Egito", "Arábia", "EUA Norte", "Canadá", "Polônia", "Ucrânia"];
+        const clanPool = ["Comandos Stellaris", "Comandos Stellaris", "Comandos Stellaris", "Comandos Stellaris", "Legião de Ferro", "Legião de Ferro", "Legião de Ferro", "Guarda Imperial", "Guarda Imperial", "Guarda Imperial", "Lobos do Norte", "Sem Clã"];
+        const coalPool = ["Pacto de Aço", "Entente Global", "Aliança do Sul", "Bloco Oriental", "Sem Coligação"];
+        const nations = baseCountries.map((name, i) => {
+          const clan = clanPool[i % clanPool.length];
+          const coalition = coalPool[i % coalPool.length];
+          const provinces = Math.max(4, Math.round(28 - i * (isWorld ? 0.8 : 1.1) + (i % 3) * 4));
+          const avgMorale = Math.max(24, Math.min(96, 88 - (i % 6) * 11));
+          const kills = 40 + ((i * 73) % 380);
+          const deaths = 25 + ((i * 41) % 210);
+          const kda = Number((kills / Math.max(1, deaths)).toFixed(2));
+          const army = 110 + ((i * 89) % 520);
+          const econScore = Math.round(provinces * (avgMorale * 1.6) + ((i * 197) % 900));
+          const score = Math.round(provinces * 14 + econScore * 0.15 + army * 0.4);
+          const threat = Math.round(army * 0.55 + kda * 85 + provinces * 6);
           return {
-            name: n.name,
-            playerName: a ? a.player : (n.type === "Jogável" ? "Comandante" : "IA"),
-            clan: a ? (a.team === "A" ? "Comandos Stellaris" : "Legião Rival") : "Sem Clã",
-            type: n.type,
-            provinces: n.provinces,
-            pct: n.pct,
-            score: Math.round(n.provinces * 18 + (n.total / 1500)),
-            econScore: Math.round(n.total / 42),
+            playerID: i + 1,
+            name,
+            playerName: `Cmd_${name.slice(0, 5).replace(/\s/g, "")}${i + 1}`,
+            clan,
+            coalition,
+            type: i < baseCountries.length - 3 ? "Jogável" : "IA",
+            provinces,
+            pct: Number(((provinces / (baseCountries.length * 14)) * 100).toFixed(2)),
+            score,
+            econScore,
+            army,
+            kills,
+            deaths,
+            kda,
+            threat,
             avgMorale,
           };
-        })
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 10);
+        });
 
-      const clanMap = new Map();
-      top10.forEach(p => {
-        if (p.clan && p.clan !== "Sem Clã") clanMap.set(p.clan, (clanMap.get(p.clan) || 0) + 1);
+        const provinces = generateScenarioProvinces(nations, isWorld ? 2026 : 1918);
+        const spies = [
+          { province: provinces[2]?.name || "Fronteira Central", ownerName: provinces[2]?.ownerName || "", mission: "Inteligência Militar", count: 2 },
+          { province: provinces[7]?.name || "Setor Industrial", ownerName: provinces[7]?.ownerName || "", mission: "Sabotagem Econômica", count: 1 },
+          { province: provinces[13]?.name || "Porto Estratégico", ownerName: provinces[13]?.ownerName || "", mission: "Revelar Tropas", count: 2 },
+          { province: provinces[19]?.name || "Capital Inimiga", ownerName: provinces[19]?.ownerName || "", mission: "Contra-espionagem", count: 1 },
+        ];
+        spies.forEach((sp, idx) => {
+          const target = provinces[[2, 7, 13, 19][idx]];
+          if (target) target.spies.push(sp);
+        });
+
+        return finalizeIntelObject({
+          gameId: isWorld ? 11048290 : 10991204,
+          day: isWorld ? 14 : 9,
+          scenarioName: isWorld ? "Mapa Mundial (100p Demo)" : "Grande Guerra (31p Demo)",
+          source: isWorld ? "Demo Multi-Mapa • Mundial 100p" : "Demo Multi-Mapa • Grande Guerra 31p",
+          nations,
+          provinces,
+          spies,
+          newspaper: [
+            { day: isWorld ? 14 : 9, title: `${nations[0].name} lidera ofensiva com KDA ${nations[0].kda}`, detail: `${nations[0].kills} baixas infligidas contra ${nations[0].deaths} perdas.` },
+            { day: isWorld ? 13 : 8, title: `Espião capturado em ${spies[1].province}`, detail: `Tentativa de sabotagem econômica interceptada pela contra-espionagem.` },
+            { day: isWorld ? 12 : 7, title: `Clã Comandos Stellaris domina o topo do ranking`, detail: `4 comandantes ativos coordenando frentes simultâneas.` },
+          ],
+        });
+      }
+
+      // Padrão: Torneio 3x3 Balcãs (#g10974416)
+      const nations = NATIONS.map((n, idx) => {
+        const a = getAssignmentForNation(n.name);
+        const avgMorale = n.type === "Jogável" ? (84 - (idx % 4) * 9) : (52 + (idx % 4) * 9);
+        const clan = a ? (a.team === "A" ? "Comandos Stellaris" : "Legião Rival") : "Sem Clã";
+        const coalition = a ? (a.team === "A" ? "Coalizão Vermelha (Time A)" : "Coalizão Azul (Time B)") : "Sem Coligação";
+        const kills = n.type === "Jogável" ? 85 + (idx * 37) % 160 : 15 + idx * 7;
+        const deaths = n.type === "Jogável" ? 35 + (idx * 29) % 110 : 40 + idx * 9;
+        const kda = Number((kills / Math.max(1, deaths)).toFixed(2));
+        const army = n.type === "Jogável" ? 180 + (idx * 45) % 210 : 55 + idx * 8;
+        const econScore = Math.round(n.total / 38);
+        const score = Math.round(n.provinces * 18 + (n.total / 1500));
+        const threat = Math.round(army * 0.6 + kda * 75 + n.provinces * 8);
+        return {
+          playerID: idx + 1,
+          name: n.name,
+          playerName: a ? a.player : (n.type === "Jogável" ? "Comandante" : "IA"),
+          clan,
+          coalition,
+          type: n.type,
+          provinces: n.provinces,
+          pct: n.pct,
+          score,
+          econScore,
+          army,
+          kills,
+          deaths,
+          kda,
+          threat,
+          avgMorale,
+        };
       });
 
-      return {
+      const provinces = generateScenarioProvinces(nations, 1914);
+      const spyTargets = [1, 6, 14];
+      const spies = [
+        { province: provinces[1]?.name || "Istambul Setor 2", ownerName: provinces[1]?.ownerName || "O Império Otomano", mission: "Contra-espionagem", count: 1 },
+        { province: provinces[6]?.name || "Viena Setor 1", ownerName: provinces[6]?.ownerName || "Império Austro-Húngaro", mission: "Inteligência Militar", count: 2 },
+        { province: provinces[14]?.name || "Sófia Setor 2", ownerName: provinces[14]?.ownerName || "Bulgária", mission: "Sabotagem Econômica", count: 1 },
+      ];
+      spyTargets.forEach((pIdx, i) => {
+        if (provinces[pIdx]) provinces[pIdx].spies.push(spies[i]);
+      });
+
+      return finalizeIntelObject({
         gameId: 10974416,
-        day: 1,
-        source: "Base #g10974416 (clique em 📡 ID Live para sincronizar)",
-        coalitionsCount: 2,
-        coalitions: [
-          { name: "Coalizão Vermelha (Time A)", members: ["Império Otomano", "Bulgária", "Itália"] },
-          { name: "Coalizão Azul (Time B)", members: ["Áustria-Hungria", "Grécia", "Rússia"] },
+        day: 4,
+        scenarioName: "Torneio 3x3 Balcãs (#g10974416)",
+        source: "Base #g10974416 (clique em 📡 Sincronizar para dados reais)",
+        nations,
+        provinces,
+        spies,
+        newspaper: [
+          { day: 4, title: "Front dos Bálcãs entra em alerta máximo", detail: "Coalizão Vermelha e Coalizão Azul disputam o controle de Sérvia e Romênia." },
+          { day: 3, title: "Atividade de espionagem detectada nos setores centrais", detail: "Relatórios indicam espiões de inteligência militar e sabotagem econômica." },
+          { day: 2, title: "Economia do Império Otomano e Itália lideram produção", detail: "Forte superávit de Grãos e Carvão sustenta a mobilização inicial." },
         ],
-        clans: Array.from(clanMap.entries()).map(([name, count]) => ({ name, count })),
+      });
+    }
+
+    function finalizeIntelObject(raw) {
+      const nations = (raw.nations || []).map((n, i) => {
+        const kills = Number(n.kills ?? 0);
+        const deaths = Number(n.deaths ?? 0);
+        const kda = n.kda != null ? Number(n.kda) : Number((kills / Math.max(1, deaths)).toFixed(2));
+        const army = Number(n.army ?? Math.round((n.provinces || 1) * 22));
+        const econScore = Number(n.econScore ?? Math.round((n.provinces || 1) * 140));
+        const score = Number(n.score ?? (n.provinces || 1) * 12);
+        const threat = Number(n.threat ?? Math.round(army * 0.55 + kda * 70 + (n.provinces || 1) * 7));
+        return { ...n, playerID: n.playerID ?? i + 1, kills, deaths, kda, army, econScore, score, threat };
+      });
+
+      const top10 = [...nations].sort((a, b) => b.score - a.score || b.provinces - a.provinces).slice(0, 10);
+
+      // Agrupa clãs e conta jogadores por clã
+      const clanMap = new Map();
+      nations.forEach(n => {
+        const c = (n.clan || "").trim();
+        if (!c || c === "Sem Clã") return;
+        if (!clanMap.has(c)) clanMap.set(c, { name: c, count: 0, provinces: 0, score: 0, members: [] });
+        const entry = clanMap.get(c);
+        entry.count++;
+        entry.provinces += n.provinces || 0;
+        entry.score += n.score || 0;
+        entry.members.push(`${n.playerName} (${n.name})`);
+      });
+      const clans = Array.from(clanMap.values()).sort((a, b) => b.count - a.count || b.score - a.score);
+
+      // Agrupa coligações
+      let coalitions = raw.coalitions;
+      if (!Array.isArray(coalitions) || coalitions.length === 0) {
+        const coalMap = new Map();
+        nations.forEach(n => {
+          const c = (n.coalition || "").trim();
+          if (!c || c === "Sem Coligação") return;
+          if (!coalMap.has(c)) coalMap.set(c, { name: c, members: [], provinces: 0, score: 0 });
+          const e = coalMap.get(c);
+          e.members.push(`${n.name} (${n.playerName})`);
+          e.provinces += n.provinces || 0;
+          e.score += n.score || 0;
+        });
+        coalitions = Array.from(coalMap.values());
+      }
+
+      const provinces = Array.isArray(raw.provinces) && raw.provinces.length > 0
+        ? raw.provinces
+        : generateScenarioProvinces(nations, Number(raw.gameId || 1914));
+
+      const spies = Array.isArray(raw.spies) ? raw.spies : [];
+      const newspaper = Array.isArray(raw.newspaper) && raw.newspaper.length > 0
+        ? raw.newspaper
+        : top10.slice(0, 5).map(n => ({
+            day: raw.day ?? 1,
+            title: `${n.name} (${n.playerName}) — KDA ${n.kda}`,
+            detail: `Baixas: ${n.kills} infligidas / ${n.deaths} sofridas • Economia: ${fmt(n.econScore)} • Moral: ${n.avgMorale ?? '--'}%`,
+          }));
+
+      return {
+        ...raw,
+        nations,
         top10,
-        nations: top10,
-        spies: [
-          { province: "Belgrado (Sérvia)", mission: "Inteligência Militar", count: 1 },
-          { province: "Bucareste (Romênia)", mission: "Sabotagem Econômica", count: 1 },
-          { province: "Istambul (Otomano)", mission: "Contra-espionagem", count: 1 },
-        ],
+        clans,
+        coalitions,
+        coalitionsCount: raw.coalitionsCount ?? coalitions.length,
+        provinces,
+        spies,
+        newspaper,
       };
     }
 
     function initIntelState() {
       try {
-        const saved = localStorage.getItem("bunker_live_intel_v1");
-        if (saved) LIVE_INTEL = JSON.parse(saved);
+        const saved = localStorage.getItem("bunker_live_intel_v2");
+        if (saved) LIVE_INTEL = finalizeIntelObject(JSON.parse(saved));
       } catch (e) {}
-      if (!LIVE_INTEL) LIVE_INTEL = buildDefaultIntel();
+      if (!LIVE_INTEL) LIVE_INTEL = buildScenarioPreset("balkans3x3");
       renderIntelPanel();
     }
 
-    function renderIntelPanel() {
-      const data = LIVE_INTEL || buildDefaultIntel();
-      const elSource = document.getElementById("intel-source-badge");
-      const elKpiCoal = document.getElementById("intel-kpi-coalitions");
-      const elKpiClans = document.getElementById("intel-kpi-clans");
-      const elKpiMorale = document.getElementById("intel-kpi-morale");
-      const elKpiSpies = document.getElementById("intel-kpi-spies");
-      const elTop10 = document.getElementById("intel-top10-tbody");
-      const elClans = document.getElementById("intel-clans-list");
-      const elCoals = document.getElementById("intel-coalitions-list");
-      const elCoalBadge = document.getElementById("intel-coalitions-count-badge");
-      const elSpies = document.getElementById("intel-spies-list");
+    function loadDemoScenarioMap(val) {
+      if (val === "live") {
+        try {
+          const saved = localStorage.getItem("bunker_live_intel_v2");
+          if (saved) LIVE_INTEL = finalizeIntelObject(JSON.parse(saved));
+        } catch (e) {}
+      } else {
+        LIVE_INTEL = buildScenarioPreset(val);
+      }
+      RADIO_SELECTED_ALLIANCE = null;
+      resetRadioMapView();
+      renderIntelPanel();
+      drawRadioMap();
+    }
 
+    function setRadioTableTab(tab) {
+      RADIO_TABLE_TAB = tab;
+      ["ranking", "clans", "coalitions", "newspaper"].forEach(k => {
+        const btn = document.getElementById(`rtab-${k}`);
+        const pane = document.getElementById(`rp-${k}`);
+        if (btn) {
+          btn.className = k === tab
+            ? "px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-brass-500/25 text-brass-200"
+            : "px-3.5 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white";
+        }
+        if (pane) pane.classList.toggle("hidden", k !== tab);
+      });
+    }
+
+    function setRadioFilter(filter) {
+      RADIO_FILTER = filter;
+      const keys = ["spies", "morale", "resources", "coalitions", "alliances", "feared", "army", "richest", "kda"];
+      keys.forEach(k => {
+        const btn = document.getElementById(`rf-${k}`);
+        if (!btn) return;
+        btn.classList.toggle("ring-2", k === filter);
+        btn.classList.toggle("ring-emerald-400", k === filter);
+        btn.classList.toggle("bg-emerald-500/25", k === filter);
+      });
+
+      document.getElementById("radio-resource-bar")?.classList.toggle("hidden", filter !== "resources");
+      document.getElementById("radio-alliance-bar")?.classList.toggle("hidden", filter !== "alliances");
+
+      if (filter === "alliances") {
+        renderAllianceChips();
+      }
+      drawRadioMap();
+    }
+
+    function selectAllianceOnMap(clanName) {
+      RADIO_SELECTED_ALLIANCE = clanName;
+      if (RADIO_FILTER !== "alliances") setRadioFilter("alliances");
+      else {
+        renderAllianceChips();
+        drawRadioMap();
+      }
+      document.getElementById("radio-map-stage")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    function renderAllianceChips() {
+      const box = document.getElementById("radio-alliance-chips");
+      if (!box || !LIVE_INTEL) return;
+      // REGRA: só mostra alianças com pelo menos 3 jogadores no mapa!
+      const eligible = (LIVE_INTEL.clans || []).filter(c => c.count >= 3);
+      if (eligible.length === 0) {
+        box.innerHTML = `<span class="text-[11px] text-slate-400">Nenhuma aliança com 3 ou mais jogadores nesta partida.</span>`;
+        RADIO_SELECTED_ALLIANCE = null;
+        return;
+      }
+      if (!RADIO_SELECTED_ALLIANCE || !eligible.some(e => e.name === RADIO_SELECTED_ALLIANCE)) {
+        RADIO_SELECTED_ALLIANCE = eligible[0].name;
+      }
+      box.innerHTML = eligible.map(c => {
+        const active = c.name === RADIO_SELECTED_ALLIANCE;
+        return `
+          <button onclick="selectAllianceOnMap('${c.name.replace(/'/g, "\\'")}')" class="px-3 py-1 rounded-xl text-xs font-semibold transition ${active ? 'bg-indigo-500 text-white shadow-[0_0_12px_rgba(99,102,241,0.5)]' : 'bg-white/5 text-indigo-200 hover:bg-white/10 border border-indigo-400/25'}">
+            🛡️ ${c.name} <span class="font-mono text-[10px] opacity-80">(${c.count} jog.)</span>
+          </button>
+        `;
+      }).join("");
+    }
+
+    function renderIntelPanel() {
+      const data = LIVE_INTEL || buildScenarioPreset("balkans3x3");
       const top10 = data.top10 || [];
       const clans = data.clans || [];
+      const eligibleClans = clans.filter(c => c.count >= 3);
       const coalitions = data.coalitions || [];
       const spies = data.spies || [];
+      const newspaper = data.newspaper || [];
       const coalCount = data.coalitionsCount ?? coalitions.length;
 
-      const morales = (data.nations || top10).map(n => n.avgMorale).filter(v => typeof v === "number");
+      const morales = (data.nations || []).map(n => n.avgMorale).filter(v => typeof v === "number");
       const globalMorale = morales.length ? Math.round(morales.reduce((a, b) => a + b, 0) / morales.length) : 75;
+      const mostFeared = [...(data.nations || [])].sort((a, b) => (b.threat || 0) - (a.threat || 0))[0];
 
-      if (elSource) elSource.textContent = data.source || `Partida #g${data.gameId}${data.day != null ? ` • Dia ${data.day}` : ""}`;
-      if (elKpiCoal) elKpiCoal.textContent = String(coalCount);
-      if (elKpiClans) elKpiClans.textContent = String(clans.length);
-      if (elKpiMorale) {
-        elKpiMorale.textContent = `${globalMorale}%`;
-        elKpiMorale.className = `font-mono text-xl font-bold mt-0.5 ${globalMorale < 45 ? "text-rose-400" : globalMorale < 70 ? "text-amber-300" : "text-emerald-300"}`;
-      }
-      if (elKpiSpies) elKpiSpies.textContent = String(spies.length);
-      if (elCoalBadge) elCoalBadge.textContent = `${coalCount} coligaç${coalCount === 1 ? "ão" : "ões"}`;
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setTxt("intel-source-badge", data.source || `Partida #g${data.gameId}${data.day != null ? ` • Dia ${data.day}` : ""}`);
+      setTxt("intel-kpi-coalitions", String(coalCount));
+      setTxt("intel-kpi-clans", `${eligibleClans.length} / ${clans.length}`);
+      setTxt("intel-kpi-morale", `${globalMorale}%`);
+      setTxt("intel-kpi-spies", String(spies.length));
+      setTxt("intel-kpi-feared", mostFeared ? `${mostFeared.name}` : "--");
+      setTxt("intel-coalitions-count-badge", `${coalCount} coligaç${coalCount === 1 ? "ão" : "ões"}`);
 
+      // Ranking (Top 10 + Geral)
+      const elTop10 = document.getElementById("intel-top10-tbody");
       if (elTop10) {
-        elTop10.innerHTML = top10.map((p, i) => {
+        const list = [...(data.nations || top10)].sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 15);
+        elTop10.innerHTML = list.map((p, i) => {
           const m = typeof p.avgMorale === "number" ? p.avgMorale : 75;
           const mColor = m < 33 ? "text-rose-400" : m < 65 ? "text-amber-300" : "text-emerald-300";
+          const kdaColor = p.kda >= 1.8 ? "text-emerald-300" : p.kda < 0.7 ? "text-rose-400" : "text-amber-200";
           const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`;
           return `
             <tr class="hover:bg-white/[0.03] transition">
               <td class="py-2 px-3 font-mono font-bold text-brass-300">${medal}</td>
-              <td class="py-2 px-2">
+              <td class="py-2 px-3">
                 <div class="font-semibold text-white leading-tight">${p.playerName || "IA"}</div>
                 <div class="text-[10px] text-slate-400">${p.name} • ${p.provinces ?? 0} prov.</div>
               </td>
-              <td class="py-2 px-2">
-                <span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 font-mono text-[10px]">${p.clan || "Sem Clã"}</span>
+              <td class="py-2 px-3">
+                <span class="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 font-mono text-[10px]">${p.clan || "Sem Clã"}</span>
               </td>
-              <td class="py-2 px-2 text-right font-mono font-bold text-brass-200">${fmt(p.score ?? 0)}</td>
-              <td class="py-2 px-2 text-right font-mono text-emerald-300">${fmt(p.econScore ?? 0)}</td>
+              <td class="py-2 px-3 text-right font-mono font-bold text-brass-200">${fmt(p.score ?? 0)}</td>
+              <td class="py-2 px-3 text-right font-mono text-yellow-300">${fmt(p.econScore ?? 0)}</td>
+              <td class="py-2 px-3 text-right font-mono text-orange-300">${fmt(p.army ?? 0)}</td>
+              <td class="py-2 px-3 text-right font-mono font-bold ${kdaColor}">${(p.kda ?? 1).toFixed(2)}</td>
               <td class="py-2 px-3 text-right font-mono font-semibold ${mColor}">${m}%</td>
+              <td class="py-2 px-3 text-right font-mono text-fuchsia-300">${fmt(p.threat ?? 0)}</td>
             </tr>
           `;
-        }).join("") || `<tr><td colspan="6" class="py-4 text-center text-slate-500">Sem dados de ranking ainda.</td></tr>`;
+        }).join("");
       }
 
+      // Clãs na Partida
+      const elClans = document.getElementById("intel-clans-list");
       if (elClans) {
         elClans.innerHTML = clans.length
           ? clans.map(c => `
-              <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/[0.03] border border-white/5">
-                <span class="font-semibold text-white truncate">${c.name}</span>
-                <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 shrink-0">${c.count} jog.</span>
+              <div class="rounded-xl bg-black/35 border ${c.count >= 3 ? 'border-indigo-400/35' : 'border-white/10'} p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-cinzel font-bold text-white truncate">🛡️ ${c.name}</span>
+                  <span class="font-mono text-[11px] px-2 py-0.5 rounded ${c.count >= 3 ? 'bg-indigo-500/25 text-indigo-200' : 'bg-white/10 text-slate-300'}">${c.count} jogadores</span>
+                </div>
+                <div class="text-[11px] text-slate-400">Províncias: <strong class="text-white font-mono">${c.provinces || 0}</strong> • Pts: <strong class="text-brass-200 font-mono">${fmt(c.score || 0)}</strong></div>
+                <div class="text-[10px] text-slate-500 truncate">${(c.members || []).join(" • ")}</div>
+                ${c.count >= 3
+                  ? `<button onclick="selectAllianceOnMap('${c.name.replace(/'/g, "\\'")}')" class="w-full py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-200 font-semibold text-[11px] border border-indigo-400/30">📍 Destacar no Mapa (3+ jog.)</button>`
+                  : `<div class="text-[10px] font-mono text-slate-500">Menos de 3 jogadores (oculto no filtro do mapa)</div>`
+                }
               </div>
             `).join("")
           : `<div class="text-slate-500 text-xs">Nenhum clã identificado nesta partida.</div>`;
       }
 
+      // Coligações
+      const elCoals = document.getElementById("intel-coalitions-list");
       if (elCoals) {
         elCoals.innerHTML = coalitions.length
-          ? coalitions.map(c => `
-              <div class="px-2.5 py-1.5 rounded-lg bg-white/[0.03] border border-white/5">
-                <div class="font-semibold text-brass-200">${c.name}</div>
-                <div class="text-[10px] text-slate-400 truncate">${(c.members || []).join(" • ") || "Sem membros"}</div>
+          ? coalitions.map((c, idx) => `
+              <div class="rounded-xl bg-black/35 border border-white/10 p-3 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-cinzel font-bold text-brass-200 flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full" style="background:${COALITION_COLORS[idx % COALITION_COLORS.length]}"></span>
+                    ${c.name}
+                  </span>
+                  <span class="font-mono text-[10px] text-slate-400">${(c.members || []).length} membros</span>
+                </div>
+                <div class="text-[11px] text-slate-300">${(c.members || []).join(" • ") || "Sem membros"}</div>
               </div>
             `).join("")
           : `<div class="text-slate-500 text-xs">Nenhuma coligação ativa.</div>`;
       }
 
+      // Jornal (Baixas & Eventos)
+      const elNews = document.getElementById("intel-newspaper-list");
+      if (elNews) {
+        elNews.innerHTML = newspaper.map(item => `
+          <div class="rounded-xl bg-black/35 border border-white/10 p-3 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-brass-200">${item.title}</span>
+              <span class="font-mono text-[10px] text-slate-400">Dia ${item.day ?? data.day ?? 1}</span>
+            </div>
+            <div class="text-[11px] text-slate-400">${item.detail || ""}</div>
+          </div>
+        `).join("") || `<div class="text-slate-500 text-xs">Sem eventos no jornal.</div>`;
+      }
+
+      // Espiões
+      const elSpies = document.getElementById("intel-spies-list");
       if (elSpies) {
         elSpies.innerHTML = spies.length
           ? spies.map(s => `
-              <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-black/35 border border-rose-500/20">
+              <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-950/25 border border-rose-500/25">
                 <div class="min-w-0">
                   <div class="font-semibold text-white truncate">📍 ${s.province}</div>
-                  <div class="text-[10px] text-rose-300">${s.mission || "Espionagem"}</div>
+                  <div class="text-[10px] text-rose-300">${s.ownerName ? `${s.ownerName} • ` : ""}${s.mission || "Espionagem"}</div>
                 </div>
                 <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-200 shrink-0">🕵️ ${s.count || 1}</span>
               </div>
             `).join("")
           : `<div class="text-slate-400 text-xs">Nenhum espião ativo/detectado no momento.</div>`;
       }
+
+      if (RADIO_FILTER === "alliances") renderAllianceChips();
+    }
+
+    // ---- MOTOR DO MAPA INTERATIVO UNIVERSAL (CANVAS PAN/ZOOM + HOVER) ----
+    function initRadioMapCanvas() {
+      const canvas = document.getElementById("radio-map-canvas");
+      const stage = document.getElementById("radio-map-stage");
+      if (!canvas || !stage) return;
+
+      const resize = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = stage.clientWidth || 800;
+        const h = stage.clientHeight || 420;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        drawRadioMap();
+      };
+
+      if (!RADIO_MAP_STATE.inited) {
+        RADIO_MAP_STATE.inited = true;
+        window.addEventListener("resize", resize);
+
+        canvas.addEventListener("mousedown", (e) => {
+          RADIO_MAP_STATE.isDragging = true;
+          RADIO_MAP_STATE.lastX = e.clientX;
+          RADIO_MAP_STATE.lastY = e.clientY;
+        });
+        window.addEventListener("mouseup", () => { RADIO_MAP_STATE.isDragging = false; });
+
+        canvas.addEventListener("mousemove", (e) => {
+          const rect = canvas.getBoundingClientRect();
+          const mx = e.clientX - rect.left;
+          const my = e.clientY - rect.top;
+
+          if (RADIO_MAP_STATE.isDragging) {
+            RADIO_MAP_STATE.tx += e.clientX - RADIO_MAP_STATE.lastX;
+            RADIO_MAP_STATE.ty += e.clientY - RADIO_MAP_STATE.lastY;
+            RADIO_MAP_STATE.lastX = e.clientX;
+            RADIO_MAP_STATE.lastY = e.clientY;
+            drawRadioMap();
+            return;
+          }
+
+          // Hit-test na província mais próxima
+          let best = null;
+          let bestDist = 30;
+          for (const pt of RADIO_MAP_STATE.screenPoints) {
+            const d = Math.hypot(pt.sx - mx, pt.sy - my);
+            if (d < bestDist) { bestDist = d; best = pt; }
+          }
+
+          const tip = document.getElementById("radio-map-tooltip");
+          if (best !== RADIO_MAP_STATE.hoveredProv) {
+            RADIO_MAP_STATE.hoveredProv = best;
+            drawRadioMap();
+          }
+          if (best && tip) {
+            const p = best.prov;
+            const rm = RES_META[p.resource] || { icon: "📦", label: p.resource || "Recurso" };
+            const spyHtml = (p.spies && p.spies.length)
+              ? `<div class="pt-1 border-t border-rose-500/30 text-rose-300 font-semibold">🕵️ Espiões aqui: ${p.spies.map(s => s.mission).join(", ")}</div>`
+              : "";
+            tip.innerHTML = `
+              <div class="flex items-center justify-between gap-2 border-b border-white/10 pb-1">
+                <span class="font-cinzel font-bold text-emerald-300 truncate">${p.ownerName}</span>
+                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-brass-200">${p.morale}% moral</span>
+              </div>
+              <div class="text-[11px] text-white font-semibold">📍 ${p.name}</div>
+              <div class="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] text-slate-300">
+                <span>👤 <strong class="text-white">${p.playerName}</strong></span>
+                <span>🛡️ <strong class="text-indigo-300">${p.clan}</strong></span>
+                <span>🤝 <strong class="text-sky-300 truncate">${p.coalition}</strong></span>
+                <span>${rm.icon} <strong class="text-amber-200">${rm.label}${p.doubleResource ? " (2x)" : ""}</strong></span>
+                <span>🪖 Exército: <strong class="text-orange-300 font-mono">${fmt(p.army)}</strong></span>
+                <span>💰 Econ.: <strong class="text-yellow-300 font-mono">${fmt(p.econScore)}</strong></span>
+                <span>⚔️ KDA: <strong class="text-teal-300 font-mono">${(p.kda ?? 1).toFixed(2)}</strong></span>
+                <span>💀 Ameaça: <strong class="text-fuchsia-300 font-mono">${fmt(p.threat)}</strong></span>
+              </div>
+              ${spyHtml}
+            `;
+            tip.classList.remove("hidden");
+            const left = Math.min(stage.clientWidth - 268, Math.max(10, mx + 16));
+            const top = Math.min(stage.clientHeight - 190, Math.max(10, my - 10));
+            tip.style.left = `${left}px`;
+            tip.style.top = `${top}px`;
+          } else if (tip) {
+            tip.classList.add("hidden");
+          }
+        });
+
+        canvas.addEventListener("mouseleave", () => {
+          RADIO_MAP_STATE.hoveredProv = null;
+          document.getElementById("radio-map-tooltip")?.classList.add("hidden");
+          drawRadioMap();
+        });
+
+        canvas.addEventListener("wheel", (e) => {
+          e.preventDefault();
+          zoomRadioMap(e.deltaY < 0 ? 1.15 : 0.87);
+        }, { passive: false });
+      }
+      resize();
+    }
+
+    function zoomRadioMap(factor) {
+      RADIO_MAP_STATE.scale = Math.min(3.5, Math.max(0.6, RADIO_MAP_STATE.scale * factor));
+      drawRadioMap();
+    }
+
+    function resetRadioMapView() {
+      RADIO_MAP_STATE.scale = 1;
+      RADIO_MAP_STATE.tx = 0;
+      RADIO_MAP_STATE.ty = 0;
+      drawRadioMap();
+    }
+
+    function getProvinceFillColor(p, stats) {
+      if (RADIO_FILTER === "spies") {
+        return (p.spies && p.spies.length > 0) ? "#f43f5e" : "#162235";
+      }
+      if (RADIO_FILTER === "morale") {
+        const m = p.morale ?? 75;
+        return m < 33 ? "#dc2626" : m < 55 ? "#ea580c" : m < 72 ? "#eab308" : m < 86 ? "#22c55e" : "#10b981";
+      }
+      if (RADIO_FILTER === "resources") {
+        const sel = document.getElementById("radio-resource-select")?.value || "all";
+        if (sel !== "all" && p.resource !== sel) return "#141f30";
+        return RES_META[p.resource]?.color || "#64748b";
+      }
+      if (RADIO_FILTER === "coalitions") {
+        if (!p.coalition || p.coalition === "Sem Coligação") return "#1e293b";
+        const idx = stats.coalitionNames.indexOf(p.coalition);
+        return COALITION_COLORS[Math.max(0, idx) % COALITION_COLORS.length];
+      }
+      if (RADIO_FILTER === "alliances") {
+        if (!RADIO_SELECTED_ALLIANCE) return "#1e293b";
+        return p.clan === RADIO_SELECTED_ALLIANCE ? "#6366f1" : "#131c2b";
+      }
+      if (RADIO_FILTER === "feared") {
+        const r = stats.maxThreat > 0 ? (p.threat || 0) / stats.maxThreat : 0;
+        return `hsl(${290 + r * 65}, 82%, ${22 + r * 36}%)`;
+      }
+      if (RADIO_FILTER === "army") {
+        const r = stats.maxArmy > 0 ? (p.army || 0) / stats.maxArmy : 0;
+        return `hsl(${38 - r * 36}, 88%, ${22 + r * 34}%)`;
+      }
+      if (RADIO_FILTER === "richest") {
+        const r = stats.maxEcon > 0 ? (p.econScore || 0) / stats.maxEcon : 0;
+        return `hsl(${48 + r * 95}, 78%, ${20 + r * 36}%)`;
+      }
+      if (RADIO_FILTER === "kda") {
+        const k = p.kda ?? 1;
+        return k >= 2.0 ? "#10b981" : k >= 1.25 ? "#22c55e" : k >= 0.85 ? "#eab308" : k >= 0.55 ? "#f97316" : "#dc2626";
+      }
+      return "#334155";
+    }
+
+    function updateRadioMapLegend() {
+      const el = document.getElementById("radio-map-legend");
+      if (!el) return;
+      const legends = {
+        spies: `<span class="text-rose-300 font-semibold">● Vermelho Pulsante:</span> Províncias com Espiões ativos/detectados`,
+        morale: `<span><strong class="text-red-500">■</strong> &lt;33% Revolta</span><span><strong class="text-orange-500">■</strong> 33–54%</span><span><strong class="text-yellow-400">■</strong> 55–71%</span><span><strong class="text-emerald-400">■</strong> 72–100% Alta</span>`,
+        resources: Object.values(RES_META).map(r => `<span><strong style="color:${r.color}">●</strong> ${r.icon} ${r.label}</span>`).join(""),
+        coalitions: (LIVE_INTEL?.coalitions || []).map((c, i) => `<span><strong style="color:${COALITION_COLORS[i % COALITION_COLORS.length]}">■</strong> ${c.name}</span>`).join("") || "Sem coligações",
+        alliances: RADIO_SELECTED_ALLIANCE
+          ? `<span class="text-indigo-300 font-semibold">🛡️ Destacando Aliança: ${RADIO_SELECTED_ALLIANCE} (3+ jogadores no mapa)</span>`
+          : `<span class="text-slate-400">Selecione uma aliança com 3+ jogadores acima</span>`,
+        feared: `<span><strong class="text-purple-400">■</strong> Baixa Ameaça → <strong class="text-fuchsia-400">■</strong> Mais Temidos (Exército + KDA + Expansão)</span>`,
+        army: `<span><strong class="text-amber-500">■</strong> Exército Médio → <strong class="text-red-500">■</strong> Maior Exército</span>`,
+        richest: `<span><strong class="text-yellow-500">■</strong> Economia Média → <strong class="text-emerald-400">■</strong> Mais Ricos</span>`,
+        kda: `<span><strong class="text-red-500">■</strong> Pior KDA (&lt;0.6)</span><span><strong class="text-yellow-400">■</strong> Neutro (~1.0)</span><span><strong class="text-emerald-400">■</strong> Melhor KDA (≥2.0)</span>`,
+      };
+      el.innerHTML = legends[RADIO_FILTER] || "";
+    }
+
+    function drawRadioMap() {
+      const canvas = document.getElementById("radio-map-canvas");
+      const stage = document.getElementById("radio-map-stage");
+      if (!canvas || !stage || !LIVE_INTEL) return;
+
+      const ctx = canvas.getContext("2d");
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const W = stage.clientWidth || 800;
+      const H = stage.clientHeight || 420;
+      if (canvas.width !== Math.round(W * dpr)) canvas.width = Math.round(W * dpr);
+      if (canvas.height !== Math.round(H * dpr)) canvas.height = Math.round(H * dpr);
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = "#060b14";
+      ctx.fillRect(0, 0, W, H);
+
+      // Grade tática de radar
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.06)";
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < W; gx += 48) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+      for (let gy = 0; gy < H; gy += 48) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+
+      const provs = LIVE_INTEL.provinces || [];
+      if (provs.length === 0) return;
+
+      // Bounding box automático para funcionar com QUALQUER mapa do Supremacy 1914!
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      provs.forEach(p => {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      });
+      const pad = 44;
+      const spanX = Math.max(1, maxX - minX);
+      const spanY = Math.max(1, maxY - minY);
+      const fitScale = Math.min((W - pad * 2) / spanX, (H - pad * 2) / spanY);
+      const cx = W / 2 + RADIO_MAP_STATE.tx;
+      const cy = H / 2 + RADIO_MAP_STATE.ty;
+      const midX = (minX + maxX) / 2;
+      const midY = (minY + maxY) / 2;
+      const totalScale = fitScale * RADIO_MAP_STATE.scale;
+
+      const stats = {
+        coalitionNames: (LIVE_INTEL.coalitions || []).map(c => c.name),
+        maxThreat: Math.max(1, ...provs.map(p => p.threat || 0)),
+        maxArmy: Math.max(1, ...provs.map(p => p.army || 0)),
+        maxEcon: Math.max(1, ...provs.map(p => p.econScore || 0)),
+      };
+
+      const pts = provs.map(prov => ({
+        prov,
+        sx: cx + (prov.x - midX) * totalScale,
+        sy: cy + (prov.y - midY) * totalScale,
+      }));
+      RADIO_MAP_STATE.screenPoints = pts;
+
+      // Conexões sutis entre províncias do mesmo país (forma visual do território)
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < pts.length; i++) {
+        for (let j = i + 1; j < pts.length; j++) {
+          if (pts[i].prov.ownerName !== pts[j].prov.ownerName) continue;
+          const d = Math.hypot(pts[i].sx - pts[j].sx, pts[i].sy - pts[j].sy);
+          if (d < 95 * RADIO_MAP_STATE.scale) {
+            ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+            ctx.beginPath();
+            ctx.moveTo(pts[i].sx, pts[i].sy);
+            ctx.lineTo(pts[j].sx, pts[j].sy);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Desenha territórios/províncias
+      const baseR = Math.max(8, Math.min(20, (240 / Math.sqrt(provs.length)) * Math.sqrt(RADIO_MAP_STATE.scale)));
+      const labelCenters = new Map();
+
+      pts.forEach(pt => {
+        const p = pt.prov;
+        const fill = getProvinceFillColor(p, stats);
+        const isHovered = RADIO_MAP_STATE.hoveredProv?.prov?.id === p.id;
+        const hasSpy = p.spies && p.spies.length > 0;
+        const r = isHovered ? baseR * 1.28 : baseR;
+
+        // Halo suave do território
+        ctx.beginPath();
+        ctx.arc(pt.sx, pt.sy, r * 1.45, 0, Math.PI * 2);
+        ctx.fillStyle = fill + "30";
+        ctx.fill();
+
+        // Célula principal da província
+        ctx.beginPath();
+        ctx.arc(pt.sx, pt.sy, r, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.lineWidth = isHovered ? 2.5 : (p.doubleResource && RADIO_FILTER === "resources" ? 2 : 1);
+        ctx.strokeStyle = isHovered ? "#ffffff" : (p.doubleResource && RADIO_FILTER === "resources" ? "#fde047" : "rgba(255,255,255,0.28)");
+        ctx.stroke();
+
+        // Ícone de espião se houver espião
+        if (hasSpy && (RADIO_FILTER === "spies" || isHovered)) {
+          ctx.beginPath();
+          ctx.arc(pt.sx, pt.sy, r * 1.65, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(244, 63, 94, 0.85)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.font = "12px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("🕵️", pt.sx, pt.sy + 4);
+        }
+
+        // Acumula centro do país para rótulo limpo
+        if (!labelCenters.has(p.ownerName)) labelCenters.set(p.ownerName, { x: 0, y: 0, n: 0, clan: p.clan });
+        const lc = labelCenters.get(p.ownerName);
+        lc.x += pt.sx; lc.y += pt.sy; lc.n++;
+      });
+
+      // Rótulos dos países
+      ctx.font = "600 10px Inter, sans-serif";
+      ctx.textAlign = "center";
+      labelCenters.forEach((lc, country) => {
+        const lx = lc.x / lc.n;
+        const ly = lc.y / lc.n - baseR - 5;
+        const dim = RADIO_FILTER === "alliances" && RADIO_SELECTED_ALLIANCE && lc.clan !== RADIO_SELECTED_ALLIANCE;
+        ctx.fillStyle = dim ? "rgba(148,163,184,0.25)" : "rgba(248,250,252,0.92)";
+        ctx.fillText(country, lx, ly);
+      });
+
+      updateRadioMapLegend();
     }
 
     function applyLiveIntelData(data, sourceLabel) {
-      LIVE_INTEL = {
+      LIVE_INTEL = finalizeIntelObject({
         ...data,
         source: sourceLabel || `Live #g${data.gameId}${data.day != null ? ` • Dia ${data.day}` : ""}`,
-      };
+      });
       try {
-        localStorage.setItem("bunker_live_intel_v1", JSON.stringify(LIVE_INTEL));
+        localStorage.setItem("bunker_live_intel_v2", JSON.stringify(LIVE_INTEL));
       } catch (e) {}
 
       const badge = document.getElementById("match-id-badge");
@@ -2234,8 +2994,8 @@
       }
 
       let matched = 0;
-      if (Array.isArray(data.nations) && typeof NATIONS !== "undefined") {
-        for (const liveNation of data.nations) {
+      if (Array.isArray(LIVE_INTEL.nations) && typeof NATIONS !== "undefined") {
+        for (const liveNation of LIVE_INTEL.nations) {
           const local = NATIONS.find(n => n.name.toLowerCase() === String(liveNation.name || "").toLowerCase());
           if (local) {
             if (typeof liveNation.provinces === "number") local.provinces = liveNation.provinces;
@@ -2248,9 +3008,10 @@
       }
 
       renderIntelPanel();
+      if (currentStation === "radio") drawRadioMap();
       if (matched > 0) {
         if (typeof renderMural === "function") renderMural();
-        if (typeof renderTable === "function") renderTable();
+        if (typeof renderDataTable === "function") renderDataTable();
       }
       if (typeof renderMapColors === "function") renderMapColors();
       return matched;
@@ -2275,12 +3036,12 @@
     }
 
     function copyGameExtractorScript() {
-      // Mini-script seguro (somente leitura) para colar no F12 -> Console da aba aberta do Supremacy 1914
-      const script = `(()=>{const g=window.hup?.gameState;if(!g){alert('Abra uma partida do Supremacy 1914 primeiro!');return;}const ps=Object.values(g.getPlayerState?.()?.players||g.states?.[1]?.players||{});const locs=Object.values(g.getMapState?.()?.map?.locations||g.states?.[3]?.map?.locations?.[1]||[]);const teams=Object.values(g.states?.[2]?.teams||{});const prov={},mSum={},spies=[];locs.forEach(l=>{if(!l||typeof l!=='object')return;const o=l.o??l.ownerID;if(o>0){prov[o]=(prov[o]||0)+1;if(typeof l.m==='number')mSum[o]=(mSum[o]||0)+l.m;}if(Array.isArray(l.spies)&&l.spies.length){l.spies.forEach(s=>spies.push({province:l.n||l.name||('Prov #'+l.id),mission:s.mission||s.type||'Espionagem',count:1}));}});const clansMap={};const nations=ps.filter(p=>p&&p.nationName).map(p=>{const id=p.playerID,pr=prov[id]||p.provinces||0,am=pr&&mSum[id]?Math.round(mSum[id]/pr):(p.averageMorale??75),cl=p.allianceName||p.clanName||p.allianceTag||'Sem Clã';if(cl!=='Sem Clã')clansMap[cl]=(clansMap[cl]||0)+1;return{playerID:id,name:p.nationName,playerName:p.userName||(p.computerPlayer?'IA':'Inativo'),clan:cl,type:(p.userName&&!p.computerPlayer&&!p.defeated)?'Jogável':'IA',provinces:pr,score:Number(p.vps||p.points||pr*10),econScore:Number(p.economicScore||Math.round(pr*am*1.4)),avgMorale:am,teamID:p.teamID??null};});const out={ok:true,gameId:Number(g.gameID||g.states?.[12]?.gameID||0),day:g.states?.[12]?.dayOfGame??null,coalitionsCount:teams.length,coalitions:teams.map(t=>({name:t.name||'Coligação',members:nations.filter(n=>n.teamID===t.teamID).map(n=>n.name)})),clans:Object.entries(clansMap).map(([name,count])=>({name,count})).sort((a,b)=>b.count-a.count),top10:[...nations].sort((a,b)=>b.score-a.score).slice(0,10),nations,spies};const txt=JSON.stringify(out);if(typeof copy==='function')copy(txt);else navigator.clipboard?.writeText(txt);console.log('COPIADO PARA AREA DE TRANSFERENCIA!',out);})();`;
+      // Extrator universal (qualquer mapa do Supremacy 1914): lê coordenadas (x,y), recursos, moral, espiões, clãs, coligações, economia e KDA!
+      const script = `(()=>{const g=window.hup?.gameState;if(!g){alert('Abra uma partida do Supremacy 1914 primeiro!');return;}const ps=Object.values(g.getPlayerState?.()?.players||g.states?.[1]?.players||{});const locs=Object.values(g.getMapState?.()?.map?.locations||g.states?.[3]?.map?.locations?.[1]||[]);const teams=Object.values(g.states?.[2]?.teams||{});const resNames=['grain','fish','iron','lumber','coal','oil','gas'];const teamById={};teams.forEach(t=>{if(t&&t.teamID!=null)teamById[t.teamID]=t.name||'Coligação';});const pById={};ps.forEach(p=>{if(p&&p.playerID!=null)pById[p.playerID]=p;});const prov={},mSum={},spies=[],provinces=[];locs.forEach(l=>{if(!l||typeof l!=='object')return;const o=l.o??l.ownerID;const p=pById[o]||{};const m=typeof l.m==='number'?Math.round(l.m):75;if(o>0){prov[o]=(prov[o]||0)+1;mSum[o]=(mSum[o]||0)+m;}const lSpies=[];if(Array.isArray(l.spies)&&l.spies.length){l.spies.forEach(s=>{const sp={province:l.n||l.name||('Prov #'+l.id),ownerName:p.nationName||'',mission:s.mission||s.type||'Espionagem',count:1};spies.push(sp);lSpies.push(sp);});}const x=l.p?.x??l.x??0,y=l.p?.y??l.y??0;if(x||y){provinces.push({id:l.id,name:l.n||l.name||('Prov #'+l.id),x,y,ownerID:o||0,ownerName:p.nationName||'Neutro',playerName:p.userName||(p.computerPlayer?'IA':'Inativo'),clan:p.allianceName||p.clanName||p.allianceTag||'Sem Clã',coalition:teamById[p.teamID]||'Sem Coligação',morale:m,resource:resNames[(l.r??l.resourceType??0)%7]||'grain',doubleResource:Boolean(l.rp>1||l.doubleResource),spies:lSpies});}});const nations=ps.filter(p=>p&&p.nationName).map(p=>{const id=p.playerID,pr=prov[id]||p.provinces||0,am=pr&&mSum[id]?Math.round(mSum[id]/pr):(p.averageMorale??75),cl=p.allianceName||p.clanName||p.allianceTag||'Sem Clã',k=Number(p.kills||0),d=Number(p.deaths||0),kda=Number((k/Math.max(1,d)).toFixed(2)),army=Number(p.armyStrength||pr*25),econ=Number(p.economicScore||Math.round(pr*am*1.5));return{playerID:id,name:p.nationName,playerName:p.userName||(p.computerPlayer?'IA':'Inativo'),clan:cl,coalition:teamById[p.teamID]||'Sem Coligação',type:(p.userName&&!p.computerPlayer&&!p.defeated)?'Jogável':'IA',provinces:pr,score:Number(p.vps||p.points||pr*12),econScore:econ,army,kills:k,deaths:d,kda,threat:Math.round(army*0.55+kda*75+pr*8),avgMorale:am,teamID:p.teamID??null};});const nMap={};nations.forEach(n=>nMap[n.playerID]=n);provinces.forEach(pr=>{const n=nMap[pr.ownerID];if(n){pr.army=n.army;pr.econScore=n.econScore;pr.kills=n.kills;pr.deaths=n.deaths;pr.kda=n.kda;pr.threat=n.threat;}});const out={ok:true,gameId:Number(g.gameID||g.states?.[12]?.gameID||0),day:g.states?.[12]?.dayOfGame??null,nations,provinces,spies};const txt=JSON.stringify(out);if(typeof copy==='function')copy(txt);else navigator.clipboard?.writeText(txt);console.log('COPIADO! Cole no Bunker 3D -> Rádio Militar',out);})();`;
       navigator.clipboard?.writeText(script).then(() => {
         const fb = document.getElementById("copy-script-feedback");
         if (fb) {
-          fb.textContent = "✅ Script copiado! Cole no F12 → Console do jogo e dê Enter.";
+          fb.textContent = "✅ Script universal copiado! Cole no F12 → Console da partida e dê Enter.";
           fb.className = "text-[11px] font-mono text-emerald-300";
         }
       }).catch(() => {
@@ -2299,11 +3060,15 @@
       try {
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== "object") throw new Error("JSON inválido.");
-        const matched = applyLiveIntelData(parsed, `Sincronizado 1-Clique • #g${parsed.gameId || "?"}${parsed.day != null ? ` (Dia ${parsed.day})` : ""}`);
+        applyLiveIntelData(parsed, `Sincronizado 1-Clique • #g${parsed.gameId || "?"}${parsed.day != null ? ` (Dia ${parsed.day})` : ""}`);
         if (st) {
-          st.textContent = `✅ Aplicado! Top 10, Clãs, Moral e Espiões atualizados (${matched} nações no mapa).`;
+          st.textContent = `✅ Aplicado! Abrindo Rádio Militar...`;
           st.className = "text-[11px] font-mono text-emerald-300";
         }
+        setTimeout(() => {
+          closeSyncModal();
+          navigateTo("radio");
+        }, 450);
       } catch (err) {
         if (st) {
           st.textContent = `Erro no JSON: ${err.message}`;
@@ -2370,27 +3135,14 @@
         }
 
         const cacheTag = res.headers.get("X-Bunker-Cache") === "HIT" ? " (Cache Edge 10m)" : "";
-        const matched = applyLiveIntelData(data, `Proxy Live #g${data.gameId}${data.day != null ? ` • Dia ${data.day}` : ""}${cacheTag}`);
-
-        const topNations = (data.top10 || data.nations || []).slice(0, 6).map(n =>
-          `<div class="flex items-center justify-between py-1 border-b border-white/5 last:border-0">
-            <span class="text-white font-medium">${n.name} <span class="text-[10px] text-slate-400">(${n.playerName})</span></span>
-            <span class="font-mono text-emerald-300">${n.provinces} prov. • ${n.avgMorale ?? '--'}% moral</span>
-          </div>`
-        ).join("");
+        applyLiveIntelData(data, `Proxy Live #g${data.gameId}${data.day != null ? ` • Dia ${data.day}` : ""}${cacheTag}`);
 
         statusEl.textContent = `Sincronizado (${data.shardHost})${cacheTag}`;
         statusEl.className = "text-[11px] font-mono text-emerald-300";
         resultBox.classList.remove("hidden");
         resultBox.innerHTML = `
-          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
-            <span class="font-mono text-emerald-300 font-bold">Partida #g${data.gameId}${data.day != null ? ` • Dia ${data.day}` : ""}</span>
-            <span class="font-mono text-[10px] text-slate-400">Host: ${data.shardHost} • ${data.totalProvinces} prov.</span>
-          </div>
-          <div class="text-[11px] text-slate-400">
-            Coligações: <strong class="text-white">${data.coalitionsCount ?? (data.coalitions || []).length}</strong> • Clãs: <strong class="text-sky-300">${(data.clans || []).length}</strong> • Mapa atualizado: <strong class="text-emerald-300">${matched}</strong>
-          </div>
-          <div class="pt-1">${topNations || '<span class="text-slate-500">Nenhuma nação listada.</span>'}</div>
+          <div class="text-emerald-300 font-semibold">Partida #g${data.gameId} carregada no Rádio Militar!</div>
+          <button onclick="closeSyncModal(); navigateTo('radio')" class="mt-2 px-3 py-1.5 rounded-lg bg-emerald-500 text-void font-bold text-xs">Abrir Rádio Militar →</button>
         `;
       } catch (err) {
         statusEl.textContent = "Falha na consulta ao proxy.";
@@ -3238,7 +3990,8 @@
           room:     { pos: [0.0, 2.52, 5.25], target: [0.0, 1.46, -1.30], fov: 52 },
           mural:    { pos: [-1.45, 2.02, 0.25], target: [-3.30, 2.02, -1.55], fov: 44 },
           map:      { pos: [0.0, 2.34, 0.55], target: [0.0, 1.02, -0.78], fov: 45 },
-          computer: { pos: [1.55, 1.62, 0.22], target: [3.28, 1.44, -1.48], fov: 42 }
+          computer: { pos: [1.55, 1.62, 0.22], target: [3.28, 1.44, -1.48], fov: 42 },
+          radio:    { pos: [-1.10, 1.52, 2.45], target: [-2.42, 1.18, 0.92], fov: 40 }
         };
 
         this.camPos = [...this.poses.room.pos];
@@ -3260,13 +4013,15 @@
         this.markerAnchors = {
           mural:    [-3.18, 3.04, -1.45],
           map:      [0.0, 1.56, -0.78],
-          computer: [3.18, 2.18, -1.40]
+          computer: [3.18, 2.18, -1.40],
+          radio:    [-2.42, 1.92, 0.92]
         };
 
         this.hitBoxes = [
           { station: "mural",    center: [-3.28, 2.02, -1.55], rotY:  0.62, half: [1.58, 1.08, 0.38] },
           { station: "map",      center: [ 0.00, 0.85, -0.78], rotY:  0.00, half: [1.92, 0.62, 1.30] },
-          { station: "computer", center: [ 3.28, 1.15, -1.48], rotY: -0.62, half: [1.34, 0.98, 0.85] }
+          { station: "computer", center: [ 3.28, 1.15, -1.48], rotY: -0.62, half: [1.34, 0.98, 0.85] },
+          { station: "radio",    center: [-2.42, 1.02,  0.92], rotY:  0.48, half: [0.64, 0.78, 0.50] }
         ];
 
         this.meshes = [];
@@ -4726,6 +5481,31 @@
         this._addMesh(this._createBoxGeom(0.11, 0.025, 0.05), T.brass, { parentMat: binoMat, pos: [0, 0.01, -0.07], roughness: 0.24, metallic: 0.9, station: "map" });
         this._addMesh(this._createBoxGeom(0.30, 0.032, 0.38), T.leather, { parentMat: mapGroup, pos: [1.54, 1.042, 0.56], rot: [0, -0.25, 0], roughness: 0.65, bump: 0.55, station: "map" });
 
+        // 4. ESTAÇÃO FRONTAL ESQUERDA: RÁDIO MILITAR DE INTELIGÊNCIA (station: 'radio')
+        const radioGroup = WarRoom3D.mat4FromTR(-2.42, 0.0, 0.92, 0, 0.48, 0);
+        this._addContactAO(1.18, 0.92, [0, 0.014, 0], 0.70, radioGroup);
+        // Caixote militar de madeira/aço servindo de base
+        this._addMesh(this._createBoxGeom(0.96, 0.78, 0.64), T.walnut, { parentMat: radioGroup, pos: [0, 0.39, 0], roughness: 0.65, bump: 0.62, station: "radio" });
+        this._addMesh(this._createBoxGeom(1.00, 0.06, 0.68), T.gunmetal, { parentMat: radioGroup, pos: [0, 0.79, 0], roughness: 0.46, metallic: 0.68, station: "radio" });
+        // Corpo blindado do Rádio Militar de Campo (Transceptor)
+        this._addMesh(this._createBoxGeom(0.76, 0.46, 0.44), T.gunmetal, { parentMat: radioGroup, pos: [0, 1.05, 0], roughness: 0.42, metallic: 0.74, bump: 0.35, station: "radio" });
+        // Moldura frontal + grade de alto-falante + visor verde esmeralda luminoso
+        this._addMesh(this._createBoxGeom(0.32, 0.16, 0.03), T.cyanPawn, { parentMat: radioGroup, pos: [-0.14, 1.12, 0.225], emissive: 1.55, roughness: 0.18, station: "radio" });
+        this._addMesh(this._createBoxGeom(0.24, 0.24, 0.03), T.rustBeam, { parentMat: radioGroup, pos: [ 0.20, 1.08, 0.222], roughness: 0.58, metallic: 0.55, station: "radio" });
+        // 3 Botões giratórios de latão (sintonizadores de frequência)
+        [-0.24, -0.10, 0.04].forEach(kx => {
+          this._addMesh(this._createLatheGeom([[0.036, 0], [0.036, 0.035], [0.028, 0.045]], 12), T.brass, {
+            parentMat: radioGroup, pos: [kx, 0.93, 0.22], rot: [Math.PI / 2, 0, 0], roughness: 0.22, metallic: 0.90, station: "radio"
+          });
+        });
+        // Antena telescópica militar + LED de transmissão no topo
+        this._addMesh(this._createLatheGeom([[0.022, 0], [0.014, 0.45], [0.006, 0.95]], 10), T.gunmetal, {
+          parentMat: radioGroup, pos: [-0.28, 1.28, -0.10], roughness: 0.32, metallic: 0.85, station: "radio"
+        });
+        this._addMesh(this._createBoxGeom(0.055, 0.055, 0.055), T.redPawn, { parentMat: radioGroup, pos: [0.30, 1.30, 0.14], emissive: 2.0, roughness: 0.15, station: "radio" });
+        // Monofone / fone lateral de comunicação militar
+        this._addMesh(this._createBoxGeom(0.08, 0.28, 0.09), T.leather, { parentMat: radioGroup, pos: [-0.42, 1.06, 0.04], rot: [0, 0, 0.14], roughness: 0.60, station: "radio" });
+
         // 3. ESTAÇÃO ESQUERDA: QUADRO DE GUERRA MILITAR (station: 'mural')
         const muralGroup = WarRoom3D.mat4FromTR(-3.28, 2.02, -1.55, 0, 0.62, 0);
         this._addContactAO(2.9, 0.9, [0, -2.0, 0], 0.58, muralGroup);
@@ -4960,7 +5740,7 @@
       setHoverStation(station) {
         this.hoverStation = station;
         this.canvas.classList.toggle("is-hovering", !!station && this.activeStation === "room");
-        ["mural", "map", "computer"].forEach(k => {
+        ["mural", "map", "computer", "radio"].forEach(k => {
           document.getElementById(`marker-${k}`)?.classList.toggle("is-active", station === k);
         });
       }
@@ -4977,7 +5757,7 @@
           this.mouseNdc = { x: 0, y: 0 };
         }
         const hideMarkers = stationId !== "room";
-        ["mural", "map", "computer"].forEach(k => {
+        ["mural", "map", "computer", "radio"].forEach(k => {
           document.getElementById(`marker-${k}`)?.classList.toggle("is-hidden", hideMarkers);
         });
       }
