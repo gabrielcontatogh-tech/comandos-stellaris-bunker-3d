@@ -2326,63 +2326,41 @@
         });
       }
 
-      // Padrão: Torneio 3x3 Balcãs (#g10974416)
+      // Padrão real de Início de Partida (Dia 0 — #g10974416): sem dados inventados!
       const nations = NATIONS.map((n, idx) => {
-        const a = getAssignmentForNation(n.name);
-        const avgMorale = n.type === "Jogável" ? (84 - (idx % 4) * 9) : (52 + (idx % 4) * 9);
-        const clan = a ? (a.team === "A" ? "Comandos Stellaris" : "Legião Rival") : "Sem Clã";
-        const coalition = a ? (a.team === "A" ? "Coalizão Vermelha (Time A)" : "Coalizão Azul (Time B)") : "Sem Coligação";
-        const kills = n.type === "Jogável" ? 85 + (idx * 37) % 160 : 15 + idx * 7;
-        const deaths = n.type === "Jogável" ? 35 + (idx * 29) % 110 : 40 + idx * 9;
-        const kda = Number((kills / Math.max(1, deaths)).toFixed(2));
-        const army = n.type === "Jogável" ? 180 + (idx * 45) % 210 : 55 + idx * 8;
-        const econScore = Math.round(n.total / 38);
-        const score = Math.round(n.provinces * 18 + (n.total / 1500));
-        const threat = Math.round(army * 0.6 + kda * 75 + n.provinces * 8);
+        const startArmy = n.provinces * 10; // 10 infantarias iniciais por província no Dia 0
+        const econScore = Math.round(n.total / 40);
         return {
           playerID: idx + 1,
           name: n.name,
-          playerName: a ? a.player : (n.type === "Jogável" ? "Comandante" : "IA"),
-          clan,
-          coalition,
+          playerName: n.type === "Jogável" ? "Aguardando jogador" : "IA",
+          clan: "Sem Clã",
+          coalition: "Sem Coligação",
           type: n.type,
           provinces: n.provinces,
           pct: n.pct,
-          score,
+          score: n.provinces * 10,
           econScore,
-          army,
-          kills,
-          deaths,
-          kda,
-          threat,
-          avgMorale,
+          army: startArmy,
+          kills: 0,
+          deaths: 0,
+          kda: 0,
+          threat: startArmy,
+          avgMorale: 70, // Moral padrão de início de partida (igual em todas as províncias)
         };
-      });
-
-      const provinces = generateScenarioProvinces(nations, 1914);
-      const spyTargets = [1, 6, 14];
-      const spies = [
-        { province: provinces[1]?.name || "Istambul Setor 2", ownerName: provinces[1]?.ownerName || "O Império Otomano", mission: "Contra-espionagem", count: 1 },
-        { province: provinces[6]?.name || "Viena Setor 1", ownerName: provinces[6]?.ownerName || "Império Austro-Húngaro", mission: "Inteligência Militar", count: 2 },
-        { province: provinces[14]?.name || "Sófia Setor 2", ownerName: provinces[14]?.ownerName || "Bulgária", mission: "Sabotagem Econômica", count: 1 },
-      ];
-      spyTargets.forEach((pIdx, i) => {
-        if (provinces[pIdx]) provinces[pIdx].spies.push(spies[i]);
       });
 
       return finalizeIntelObject({
         gameId: 10974416,
-        day: 4,
+        day: 0,
+        isLiveData: false,
         scenarioName: "Torneio 3x3 Balcãs (#g10974416)",
-        source: "Base #g10974416 (clique em 📡 Sincronizar para dados reais)",
+        source: "⚠️ Dia 0 (Não sincronizado) — Clique em 📡 Sincronizar Partida para extrair dados reais do jogo",
         nations,
-        provinces,
-        spies,
-        newspaper: [
-          { day: 4, title: "Front dos Bálcãs entra em alerta máximo", detail: "Coalizão Vermelha e Coalizão Azul disputam o controle de Sérvia e Romênia." },
-          { day: 3, title: "Atividade de espionagem detectada nos setores centrais", detail: "Relatórios indicam espiões de inteligência militar e sabotagem econômica." },
-          { day: 2, title: "Economia do Império Otomano e Itália lideram produção", detail: "Forte superávit de Grãos e Carvão sustenta a mobilização inicial." },
-        ],
+        provinces: [],
+        spies: [],
+        coalitions: [],
+        newspaper: [],
       });
     }
 
@@ -2390,11 +2368,11 @@
       const nations = (raw.nations || []).map((n, i) => {
         const kills = Number(n.kills ?? 0);
         const deaths = Number(n.deaths ?? 0);
-        const kda = n.kda != null ? Number(n.kda) : Number((kills / Math.max(1, deaths)).toFixed(2));
-        const army = Number(n.army ?? Math.round((n.provinces || 1) * 22));
-        const econScore = Number(n.econScore ?? Math.round((n.provinces || 1) * 140));
-        const score = Number(n.score ?? (n.provinces || 1) * 12);
-        const threat = Number(n.threat ?? Math.round(army * 0.55 + kda * 70 + (n.provinces || 1) * 7));
+        const kda = n.kda != null ? Number(n.kda) : (kills === 0 && deaths === 0 ? 0 : Number((kills / Math.max(1, deaths)).toFixed(2)));
+        const army = Number(n.army ?? (n.provinces || 1) * 10);
+        const econScore = Number(n.econScore ?? Math.round((n.provinces || 1) * 100));
+        const score = Number(n.score ?? (n.provinces || 1) * 10);
+        const threat = Number(n.threat ?? Math.round(army + kda * 50));
         return { ...n, playerID: n.playerID ?? i + 1, kills, deaths, kda, army, econScore, score, threat };
       });
 
@@ -2416,7 +2394,7 @@
 
       // Agrupa coligações
       let coalitions = raw.coalitions;
-      if (!Array.isArray(coalitions) || coalitions.length === 0) {
+      if (!Array.isArray(coalitions)) {
         const coalMap = new Map();
         nations.forEach(n => {
           const c = (n.coalition || "").trim();
@@ -2430,18 +2408,9 @@
         coalitions = Array.from(coalMap.values());
       }
 
-      const provinces = Array.isArray(raw.provinces) && raw.provinces.length > 0
-        ? raw.provinces
-        : generateScenarioProvinces(nations, Number(raw.gameId || 1914));
-
+      const provinces = Array.isArray(raw.provinces) ? raw.provinces : [];
       const spies = Array.isArray(raw.spies) ? raw.spies : [];
-      const newspaper = Array.isArray(raw.newspaper) && raw.newspaper.length > 0
-        ? raw.newspaper
-        : top10.slice(0, 5).map(n => ({
-            day: raw.day ?? 1,
-            title: `${n.name} (${n.playerName}) — KDA ${n.kda}`,
-            detail: `Baixas: ${n.kills} infligidas / ${n.deaths} sofridas • Economia: ${fmt(n.econScore)} • Moral: ${n.avgMorale ?? '--'}%`,
-          }));
+      const newspaper = Array.isArray(raw.newspaper) ? raw.newspaper : [];
 
       return {
         ...raw,
@@ -2458,7 +2427,7 @@
 
     function initIntelState() {
       try {
-        const saved = localStorage.getItem("bunker_live_intel_v2");
+        const saved = localStorage.getItem("bunker_live_intel_v3");
         if (saved) LIVE_INTEL = finalizeIntelObject(JSON.parse(saved));
       } catch (e) {}
       if (!LIVE_INTEL) LIVE_INTEL = buildScenarioPreset("balkans3x3");
@@ -2468,8 +2437,9 @@
     function loadDemoScenarioMap(val) {
       if (val === "live") {
         try {
-          const saved = localStorage.getItem("bunker_live_intel_v2");
+          const saved = localStorage.getItem("bunker_live_intel_v3");
           if (saved) LIVE_INTEL = finalizeIntelObject(JSON.parse(saved));
+          else LIVE_INTEL = buildScenarioPreset("balkans3x3");
         } catch (e) {}
       } else {
         LIVE_INTEL = buildScenarioPreset(val);
@@ -3171,19 +3141,17 @@
             }))
           : BALKANS_EXACT_CACHE.map((bp, idx) => {
               const nKey = String(bp.n || "").toLowerCase();
-              const nObj = nationByName.get(nKey) || { name: bp.n, playerName: "IA", clan: "Sem Clã", coalition: "Sem Coligação", avgMorale: 75, army: 100, econScore: 800, kda: 1.0, threat: 80 };
+              const nObj = nationByName.get(nKey) || { name: bp.n, playerName: "IA", clan: "Sem Clã", coalition: "Sem Coligação", avgMorale: 70, army: 10, econScore: 100, kda: 0, threat: 10 };
               const nList = provsByNation.get(nKey) || [];
               const matchProv = nList[idx % Math.max(1, nList.length)];
               const prov = {
                 id: `b-${bp.id}`,
                 name: matchProv?.name || `${bp.n} • Província #${bp.id}`,
                 ownerName: bp.n,
-                morale: matchProv?.morale ?? Math.max(22, Math.min(100, (nObj.avgMorale ?? 75) + ((bp.id % 5) - 2) * 11)),
+                morale: matchProv?.morale ?? (nObj.avgMorale ?? 70),
                 resource: matchProv?.resource ?? resKeys[bp.id % resKeys.length],
-                doubleResource: matchProv?.doubleResource ?? (bp.id % 6 === 0),
-                spies: (idx === 4 || idx === 18 || idx === 37) && (!matchProv?.spies?.length)
-                  ? [{ province: `${bp.n} #${bp.id}`, mission: idx === 4 ? "Contra-espionagem" : idx === 18 ? "Inteligência Militar" : "Sabotagem Econômica", count: 1 }]
-                  : (matchProv?.spies || []),
+                doubleResource: matchProv?.doubleResource ?? false,
+                spies: matchProv?.spies || [],
               };
               return { id: bp.id, nationName: bp.n, cx: bp.cx, cy: bp.cy, poly: bp.p, prov, nation: nObj };
             });
@@ -3478,7 +3446,7 @@
         source: sourceLabel || `Live #g${data.gameId}${data.day != null ? ` • Dia ${data.day}` : ""}`,
       });
       try {
-        localStorage.setItem("bunker_live_intel_v2", JSON.stringify(LIVE_INTEL));
+        localStorage.setItem("bunker_live_intel_v3", JSON.stringify(LIVE_INTEL));
       } catch (e) {}
 
       const badge = document.getElementById("match-id-badge");
