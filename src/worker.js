@@ -130,46 +130,59 @@ function normalizeFullState(gameId, host, raw) {
     mapState?.locations ||
     [];
 
-  // Agrupa províncias, moral média e espiões por província
+  // Agrupa províncias, moral média, coordenadas reais (x,y), polígonos e espiões por província
   const provByOwner = new Map();
   const moraleSumByOwner = new Map();
   const provinceList = [];
   const spies = [];
+  const resNames = ['grain', 'fish', 'iron', 'lumber', 'coal', 'oil', 'gas'];
   let totalProvinces = 0;
 
   if (Array.isArray(locations)) {
     for (const loc of locations) {
       if (!loc || typeof loc !== 'object') continue;
       const owner = loc.o ?? loc.ownerID;
-      const morale = typeof loc.m === 'number' ? loc.m : typeof loc.morale === 'number' ? loc.morale : null;
+      const morale = typeof loc.m === 'number' ? Math.round(loc.m) : typeof loc.morale === 'number' ? Math.round(loc.morale) : 70;
       const provName = loc.n || loc.name || `Província #${loc.id ?? '?'}`;
+      const px = loc.p?.x ?? loc.x ?? null;
+      const py = loc.p?.y ?? loc.y ?? null;
+      const rawB = loc.b?.[1] || loc.b || loc.borders;
+      const poly = Array.isArray(rawB)
+        ? rawB.map((pt) => (Array.isArray(pt) ? [pt[0], pt[1]] : [pt?.x, pt?.y])).filter((pt) => pt[0] != null && pt[1] != null)
+        : undefined;
 
       if (owner != null && owner > 0) {
         provByOwner.set(owner, (provByOwner.get(owner) || 0) + 1);
-        if (morale != null) {
-          moraleSumByOwner.set(owner, (moraleSumByOwner.get(owner) || 0) + morale);
-        }
+        moraleSumByOwner.set(owner, (moraleSumByOwner.get(owner) || 0) + morale);
         totalProvinces++;
+      }
+
+      const locSpies = [];
+      if (Array.isArray(loc.spies) && loc.spies.length > 0) {
+        for (const s of loc.spies) {
+          const sp = {
+            province: provName,
+            ownerID: owner ?? 0,
+            mission: s.mission || s.type || 'Inteligência',
+            count: s.count || 1,
+          };
+          spies.push(sp);
+          locSpies.push(sp);
+        }
       }
 
       provinceList.push({
         id: loc.id ?? null,
         name: provName,
         ownerID: owner ?? 0,
+        x: px,
+        y: py,
+        poly: poly && poly.length >= 3 ? poly : undefined,
         morale,
+        resource: resNames[(loc.r ?? loc.resourceType ?? 0) % 7] || 'grain',
+        doubleResource: Boolean(loc.rp > 1 || loc.doubleResource),
+        spies: locSpies,
       });
-
-      // Espiões anexados diretamente na província (quando autenticado)
-      if (Array.isArray(loc.spies) && loc.spies.length > 0) {
-        for (const s of loc.spies) {
-          spies.push({
-            province: provName,
-            ownerID: owner ?? 0,
-            mission: s.mission || s.type || 'Inteligência',
-            count: s.count || 1,
-          });
-        }
-      }
     }
   }
 
@@ -187,9 +200,17 @@ function normalizeFullState(gameId, host, raw) {
     }
   }
 
+  const teamNameById = new Map();
+  for (const [tid, team] of Object.entries(teamsMap)) {
+    if (team && typeof team === 'object' && team.name) {
+      teamNameById.set(Number(tid), team.name);
+    }
+  }
+
   // Nações / Jogadores / Clãs
   const clanCount = new Map();
   const nations = [];
+  const nationById = new Map();
 
   for (const [key, p] of Object.entries(playersMap)) {
     if (!p || typeof p !== 'object' || !p.nationName) continue;
@@ -198,7 +219,7 @@ function normalizeFullState(gameId, host, raw) {
     const avgMorale =
       provs > 0 && moraleSumByOwner.has(pid)
         ? Math.round(moraleSumByOwner.get(pid) / provs)
-        : p.averageMorale ?? null;
+        : p.averageMorale ?? 70;
 
     const isHuman = Boolean(p.userName && !p.computerPlayer && !p.defeated);
     const clanName = p.allianceName || p.clanName || p.allianceTag || null;
@@ -209,24 +230,46 @@ function normalizeFullState(gameId, host, raw) {
     const rEntry = rankingEntries[pid] || rankingEntries[String(pid)] || {};
     const score = Number(p.vps ?? p.points ?? rEntry.points ?? provs * 10);
     const econScore = Number(
-      p.economicScore ?? rEntry.economicScore ?? rEntry.economy ?? Math.round(provs * (avgMorale ?? 75) * 1.4)
+      p.economicScore ?? rEntry.economicScore ?? rEntry.economy ?? Math.round(provs * avgMorale * 1.4)
     );
+    const kills = Number(p.kills ?? rEntry.kills ?? 0);
+    const deaths = Number(p.deaths ?? rEntry.deaths ?? 0);
+    const kda = kills === 0 && deaths === 0 ? 0 : Number((kills / Math.max(1, deaths)).toFixed(2));
+    const army = Number(p.armyStrength ?? rEntry.armyStrength ?? provs * 10);
 
-    nations.push({
+    const nationObj = {
       playerID: pid,
       name: p.nationName,
       playerName: p.userName || (p.computerPlayer ? 'IA' : 'Inativo'),
       clan: clanName || 'Sem Clã',
+      coalition: teamNameById.get(Number(p.teamID)) || 'Sem Coligação',
       type: isHuman ? 'Jogável' : 'IA',
       defeated: Boolean(p.defeated),
       provinces: provs,
       pct: totalProvinces > 0 ? Number(((provs / totalProvinces) * 100).toFixed(2)) : 0,
       score,
       econScore,
+      army,
+      kills,
+      deaths,
+      kda,
+      threat: Math.round(army + kda * 50),
       avgMorale,
       teamID: p.teamID ?? null,
-    });
+    };
+    nations.push(nationObj);
+    nationById.set(pid, nationObj);
   }
+
+  const enrichedProvinces = provinceList
+    .filter((p) => p.ownerID > 0 || p.x != null || p.poly)
+    .map((p) => {
+      const owner = nationById.get(p.ownerID);
+      return {
+        ...p,
+        ownerName: owner?.name || 'Neutro',
+      };
+    });
 
   const top10 = [...nations]
     .sort((a, b) => b.score - a.score || b.provinces - a.provinces)
@@ -250,14 +293,15 @@ function normalizeFullState(gameId, host, raw) {
     shardHost: host,
     fetchedAt: new Date().toISOString(),
     day: gameInfo.dayOfGame ?? gameInfo.day ?? null,
+    scenarioID: gameInfo.scenarioID ?? null,
     totalProvinces,
     coalitionsCount: coalitions.length,
     coalitions,
     clans,
     top10,
     nations: nations.sort((a, b) => b.provinces - a.provinces),
+    provinces: enrichedProvinces,
     spies,
-    provincesMorale: provinceList.filter((p) => p.morale != null).slice(0, 120),
   };
 }
 

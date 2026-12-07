@@ -2661,6 +2661,7 @@
       { match: /alb[aâ]nia/i, ids: ["008"] },
       { match: /montenegro/i, ids: ["499"] },
       { match: /alem[aã]|german/i, ids: ["276"] },
+      { match: /guiana francesa|french guiana/i, ids: ["254"] },
       { match: /fran[cç]a|france/i, ids: ["250"] },
       { match: /reino unido|gr[aã]-bretanha|united kingdom|britain/i, ids: ["826", "372"] },
       { match: /espanha|spain/i, ids: ["724"] },
@@ -2680,6 +2681,15 @@
       { match: /brasil|brazil/i, ids: ["076"] },
       { match: /argentina/i, ids: ["032"] },
       { match: /col[oô]mbia|colombia/i, ids: ["170"] },
+      { match: /peru/i, ids: ["604"] },
+      { match: /chile/i, ids: ["152"] },
+      { match: /venezuela/i, ids: ["862"] },
+      { match: /bol[ií]via/i, ids: ["068"] },
+      { match: /paraguai|paraguay/i, ids: ["600"] },
+      { match: /uruguai|uruguay/i, ids: ["858"] },
+      { match: /equador|ecuador/i, ids: ["218"] },
+      { match: /suriname/i, ids: ["740"] },
+      { match: /guiana|guyana/i, ids: ["328"] },
       { match: /[aá]frica do sul|south africa/i, ids: ["710"] },
       { match: /[ií]ndia|india/i, ids: ["356"] },
       { match: /china/i, ids: ["156"] },
@@ -3054,16 +3064,16 @@
         return n.clan === RADIO_SELECTED_ALLIANCE ? "#6366f1" : "#151f30";
       }
       if (RADIO_FILTER === "feared") {
-        const r = stats.maxThreat > 0 ? (n.threat || 0) / stats.maxThreat : 0;
-        return `hsl(${288 + r * 62}, 78%, ${24 + r * 34}%)`;
+        const r = Math.max(0, Math.min(1, stats.maxThreat > 0 ? (n.threat || 0) / stats.maxThreat : 0));
+        return `hsl(${Math.round(288 + r * 62)}, 78%, ${Math.round(24 + r * 32)}%)`;
       }
       if (RADIO_FILTER === "army") {
-        const r = stats.maxArmy > 0 ? (n.army || 0) / stats.maxArmy : 0;
-        return `hsl(${38 - r * 36}, 85%, ${24 + r * 32}%)`;
+        const r = Math.max(0, Math.min(1, stats.maxArmy > 0 ? (n.army || 0) / stats.maxArmy : 0));
+        return `hsl(${Math.round(38 - r * 36)}, 85%, ${Math.round(24 + r * 30)}%)`;
       }
       if (RADIO_FILTER === "richest") {
-        const r = stats.maxEcon > 0 ? (n.econScore || 0) / stats.maxEcon : 0;
-        return `hsl(${46 + r * 92}, 76%, ${22 + r * 34}%)`;
+        const r = Math.max(0, Math.min(1, stats.maxEcon > 0 ? (n.econScore || 0) / stats.maxEcon : 0));
+        return `hsl(${Math.round(46 + r * 92)}, 76%, ${Math.round(22 + r * 32)}%)`;
       }
       if (RADIO_FILTER === "kda") {
         const k = n.kda ?? 1;
@@ -3117,9 +3127,82 @@
       const scenario = String(LIVE_INTEL.scenarioName || "");
       const isBalkans = /balc[aã]s|3x3|10974416/i.test(scenario) || LIVE_INTEL.gameId === 10974416;
       const hasImportedPolys = allProvs.some(p => Array.isArray(p.poly) && p.poly.length >= 3);
+      const xyProvs = allProvs.filter(p => typeof p.x === "number" && typeof p.y === "number" && (p.x !== 0 || p.y !== 0));
+      const hasLiveXY = !isBalkans && !hasImportedPolys && xyProvs.length >= 6;
 
-      // MODO OFICIAL (IDÊNTICO AO MANOLO): Polígonos exatos das províncias da Bytro!
-      if (hasImportedPolys || (isBalkans && BALKANS_EXACT_CACHE)) {
+      // Helper bilíngue PT/EN para casar nomes da Bytro com o mapa dos Bálcãs
+      const findNationBilingual = (nationMap, targetName) => {
+        const key = String(targetName || "").toLowerCase();
+        if (nationMap.has(key)) return nationMap.get(key);
+        const aliases = [
+          [/austro|austr[ií]a/i, /austro|austr[ií]a/i],
+          [/otomano|ottoman/i, /otomano|ottoman/i],
+          [/crimeia|crimea/i, /crimeia|crimea/i],
+          [/alem[aã]|german/i, /alem[aã]|german/i],
+          [/chipre|bretanha|britain|cyprus/i, /chipre|bretanha|britain|cyprus/i],
+          [/bulg[aá]ria/i, /bulg[aá]ria/i],
+          [/it[aá]lia|italy/i, /it[aá]lia|italy/i],
+          [/gr[eé]cia|greece/i, /gr[eé]cia|greece/i],
+          [/r[uú]ssia|russia/i, /r[uú]ssia|russia/i],
+          [/s[eé]rvia|serbia/i, /s[eé]rvia|serbia/i],
+          [/rom[eê]nia|romania/i, /rom[eê]nia|romania/i],
+          [/alb[aâ]nia/i, /alb[aâ]nia/i],
+          [/montenegro/i, /montenegro/i],
+        ];
+        for (const [rxA, rxB] of aliases) {
+          if (rxA.test(key)) {
+            for (const [k, v] of nationMap.entries()) {
+              if (rxB.test(k)) return v;
+            }
+          }
+        }
+        return null;
+      };
+
+      // Constrói polígonos Voronoi locais a partir das coordenadas reais (x,y) da Bytro (funciona para QUALQUER mapa!)
+      const buildVoronoiFromBytroXY = (pts) => {
+        // Estima distância média ao vizinho mais próximo para recortar oceanos/costas fielmente
+        const nnDists = pts.map((p, i) => {
+          let best = Infinity;
+          for (let j = 0; j < pts.length; j++) {
+            if (i === j) continue;
+            const d = Math.hypot(p.x - pts[j].x, p.y - pts[j].y);
+            if (d > 1 && d < best) best = d;
+          }
+          return best === Infinity ? 40 : best;
+        });
+        const sortedNN = [...nnDists].sort((a, b) => a - b);
+        const medianNN = sortedNN[Math.floor(sortedNN.length * 0.5)] || 40;
+        const maxR = medianNN * 1.15;
+
+        return pts.map((p, i) => {
+          // Dodecágono inicial de raio local (mantém formato real da costa/oceano)
+          let poly = [];
+          for (let k = 0; k < 12; k++) {
+            const ang = (k / 12) * Math.PI * 2;
+            poly.push([p.x + Math.cos(ang) * maxR, p.y + Math.sin(ang) * maxR]);
+          }
+          // Recorta contra todos os vizinhos próximos (Voronoi exato!)
+          for (let j = 0; j < pts.length; j++) {
+            if (i === j) continue;
+            const d = Math.hypot(p.x - pts[j].x, p.y - pts[j].y);
+            if (d > maxR * 2.2) continue;
+            poly = clipPolyHalfPlane(poly, p.x, p.y, pts[j].x, pts[j].y);
+            if (poly.length < 3) break;
+          }
+          return {
+            id: p.id ?? `xy-${i}`,
+            nationName: p.ownerName || "Neutro",
+            cx: p.x,
+            cy: p.y,
+            poly: poly.length >= 3 ? poly : [[p.x-8,p.y-8],[p.x+8,p.y-8],[p.x+8,p.y+8],[p.x-8,p.y+8]],
+            prov: p,
+          };
+        });
+      };
+
+      // MODO OFICIAL (IDÊNTICO AO MANOLO): Polígonos exatos da Bytro OU Voronoi real das coordenadas (x,y) da Bytro!
+      if (hasImportedPolys || hasLiveXY || (isBalkans && BALKANS_EXACT_CACHE)) {
         const provsByNation = new Map();
         allProvs.forEach(p => {
           const key = String(p.ownerName || "").toLowerCase();
@@ -3139,22 +3222,23 @@
               poly: p.poly,
               prov: p,
             }))
-          : BALKANS_EXACT_CACHE.map((bp, idx) => {
-              const nKey = String(bp.n || "").toLowerCase();
-              const nObj = nationByName.get(nKey) || { name: bp.n, playerName: "IA", clan: "Sem Clã", coalition: "Sem Coligação", avgMorale: 70, army: 10, econScore: 100, kda: 0, threat: 10 };
-              const nList = provsByNation.get(nKey) || [];
-              const matchProv = nList[idx % Math.max(1, nList.length)];
-              const prov = {
-                id: `b-${bp.id}`,
-                name: matchProv?.name || `${bp.n} • Província #${bp.id}`,
-                ownerName: bp.n,
-                morale: matchProv?.morale ?? (nObj.avgMorale ?? 70),
-                resource: matchProv?.resource ?? resKeys[bp.id % resKeys.length],
-                doubleResource: matchProv?.doubleResource ?? false,
-                spies: matchProv?.spies || [],
-              };
-              return { id: bp.id, nationName: bp.n, cx: bp.cx, cy: bp.cy, poly: bp.p, prov, nation: nObj };
-            });
+          : hasLiveXY
+            ? buildVoronoiFromBytroXY(xyProvs)
+            : BALKANS_EXACT_CACHE.map((bp, idx) => {
+                const nObj = findNationBilingual(nationByName, bp.n) || { name: bp.n, playerName: "IA", clan: "Sem Clã", coalition: "Sem Coligação", avgMorale: 70, army: 10, econScore: 100, kda: 0, threat: 10 };
+                const nList = provsByNation.get(String(nObj.name).toLowerCase()) || provsByNation.get(String(bp.n).toLowerCase()) || [];
+                const matchProv = nList[idx % Math.max(1, nList.length)];
+                const prov = {
+                  id: `b-${bp.id}`,
+                  name: matchProv?.name || `${nObj.name} • Província #${bp.id}`,
+                  ownerName: nObj.name,
+                  morale: matchProv?.morale ?? (nObj.avgMorale ?? 70),
+                  resource: matchProv?.resource ?? resKeys[bp.id % resKeys.length],
+                  doubleResource: matchProv?.doubleResource ?? false,
+                  spies: matchProv?.spies || [],
+                };
+                return { id: bp.id, nationName: nObj.name, cx: bp.cx, cy: bp.cy, poly: bp.p, prov, nation: nObj };
+              });
 
         // Enquadramento automático (bounding box exato dos polígonos)
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
