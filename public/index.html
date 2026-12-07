@@ -2673,11 +2673,138 @@
       if (RADIO_FILTER === "alliances") renderAllianceChips();
     }
 
-    // ---- MOTOR DO MAPA INTERATIVO UNIVERSAL (CANVAS PAN/ZOOM + HOVER) ----
+    // ---- MOTOR CARTOGRÁFICO REAL (POLÍGONOS GEOGRÁFICOS NATURAL EARTH + HOVER PIXEL-EXATO) ----
+    let WORLD_GEO_CACHE = null;
+    let WORLD_GEO_LOADING = false;
+
+    const NATION_TO_ISO = [
+      { match: /otomano|ottoman|turquia|turkey/i, ids: ["792"] },
+      { match: /austro|austr[ií]a|hungria|hungary/i, ids: ["040", "348", "191", "070", "705", "203", "703"] },
+      { match: /bulg[aá]ria/i, ids: ["100"] },
+      { match: /it[aá]lia|italy/i, ids: ["380"] },
+      { match: /gr[eé]cia|greece/i, ids: ["300"] },
+      { match: /r[uú]ssia|russian/i, ids: ["643"] },
+      { match: /s[eé]rvia|serbia/i, ids: ["688"] },
+      { match: /rom[eê]nia|romania/i, ids: ["642"] },
+      { match: /chipre|cyprus/i, ids: ["196"] },
+      { match: /crimeia|crimea|ucr[aâ]nia|ukraine/i, ids: ["804"] },
+      { match: /alb[aâ]nia/i, ids: ["008"] },
+      { match: /montenegro/i, ids: ["499"] },
+      { match: /alem[aã]|german/i, ids: ["276"] },
+      { match: /fran[cç]a|france/i, ids: ["250"] },
+      { match: /reino unido|gr[aã]-bretanha|united kingdom|britain/i, ids: ["826", "372"] },
+      { match: /espanha|spain/i, ids: ["724"] },
+      { match: /portugal/i, ids: ["620"] },
+      { match: /pol[oô]nia|poland/i, ids: ["616"] },
+      { match: /su[eé]cia|sweden/i, ids: ["752"] },
+      { match: /noruega|norway/i, ids: ["578"] },
+      { match: /finl[aâ]ndia|finland/i, ids: ["246"] },
+      { match: /marrocos|morocco/i, ids: ["504"] },
+      { match: /arg[eé]lia|algeria/i, ids: ["012"] },
+      { match: /l[ií]bia|libya/i, ids: ["434"] },
+      { match: /egito|egypt/i, ids: ["818"] },
+      { match: /ar[aá]bia|arabia/i, ids: ["682"] },
+      { match: /eua|estados unidos|usa|united states/i, ids: ["840"] },
+      { match: /canad[aá]/i, ids: ["124"] },
+      { match: /m[eé]xico|mexico/i, ids: ["484"] },
+      { match: /brasil|brazil/i, ids: ["076"] },
+      { match: /argentina/i, ids: ["032"] },
+      { match: /col[oô]mbia|colombia/i, ids: ["170"] },
+      { match: /[aá]frica do sul|south africa/i, ids: ["710"] },
+      { match: /[ií]ndia|india/i, ids: ["356"] },
+      { match: /china/i, ids: ["156"] },
+      { match: /jap[aã]o|japan/i, ids: ["392"] },
+      { match: /austr[aá]lia|australia/i, ids: ["036"] },
+      { match: /indon[eé]sia|indonesia/i, ids: ["360"] },
+    ];
+
+    function getIsoIdsForNation(name) {
+      const s = String(name || "");
+      for (const rule of NATION_TO_ISO) {
+        if (rule.match.test(s)) return rule.ids;
+      }
+      return [];
+    }
+
+    // Decodificador nativo de TopoJSON -> GeoJSON (zero dependências externas)
+    function decodeTopoJsonCountries(topo) {
+      const { scale, translate } = topo.transform || { scale: [1, 1], translate: [0, 0] };
+      const decodedArcs = topo.arcs.map(arc => {
+        let x = 0, y = 0;
+        return arc.map(([dx, dy]) => {
+          x += dx; y += dy;
+          return [x * scale[0] + translate[0], y * scale[1] + translate[1]];
+        });
+      });
+
+      const stitchRing = (arcIndices) => {
+        const ring = [];
+        arcIndices.forEach((idx, i) => {
+          const pts = idx >= 0 ? decodedArcs[idx] : decodedArcs[~idx].slice().reverse();
+          for (let j = i === 0 ? 0 : 1; j < pts.length; j++) ring.push(pts[j]);
+        });
+        return ring;
+      };
+
+      const geoms = topo.objects?.countries?.geometries || [];
+      return geoms.map(g => {
+        const id = String(g.id ?? "").padStart(3, "0");
+        let polygons = [];
+        if (g.type === "Polygon") {
+          polygons = [g.arcs.map(stitchRing)];
+        } else if (g.type === "MultiPolygon") {
+          polygons = g.arcs.map(poly => poly.map(stitchRing));
+        }
+        // Calcula centroide da maior ilha/polígono para posicionar rótulo limpo
+        let bestRing = null, bestArea = -1;
+        polygons.forEach(poly => {
+          const ring = poly[0] || [];
+          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+          ring.forEach(([lon, lat]) => {
+            if (lon < minX) minX = lon; if (lon > maxX) maxX = lon;
+            if (lat < minY) minY = lat; if (lat > maxY) maxY = lat;
+          });
+          const area = (maxX - minX) * (maxY - minY);
+          if (area > bestArea) { bestArea = area; bestRing = ring; }
+        });
+        let cx = 0, cy = 0;
+        if (bestRing && bestRing.length) {
+          bestRing.forEach(([lon, lat]) => { cx += lon; cy += lat; });
+          cx /= bestRing.length; cy /= bestRing.length;
+        }
+        return { id, name: g.properties?.name || id, polygons, centroid: [cx, cy] };
+      });
+    }
+
+    async function ensureWorldGeoLoaded() {
+      if (WORLD_GEO_CACHE) return WORLD_GEO_CACHE;
+      if (WORLD_GEO_LOADING) return null;
+      WORLD_GEO_LOADING = true;
+      const urls = [
+        "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json",
+        "https://unpkg.com/world-atlas@2/countries-110m.json",
+      ];
+      for (const u of urls) {
+        try {
+          const res = await fetch(u);
+          if (!res.ok) continue;
+          const topo = await res.json();
+          WORLD_GEO_CACHE = decodeTopoJsonCountries(topo);
+          WORLD_GEO_LOADING = false;
+          drawRadioMap();
+          return WORLD_GEO_CACHE;
+        } catch (e) {}
+      }
+      WORLD_GEO_LOADING = false;
+      return null;
+    }
+
     function initRadioMapCanvas() {
       const canvas = document.getElementById("radio-map-canvas");
       const stage = document.getElementById("radio-map-stage");
       if (!canvas || !stage) return;
+
+      ensureWorldGeoLoaded();
 
       const resize = () => {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -2690,6 +2817,7 @@
 
       if (!RADIO_MAP_STATE.inited) {
         RADIO_MAP_STATE.inited = true;
+        RADIO_MAP_STATE.hitPaths = [];
         window.addEventListener("resize", resize);
 
         canvas.addEventListener("mousedown", (e) => {
@@ -2713,46 +2841,56 @@
             return;
           }
 
-          // Hit-test na província mais próxima
-          let best = null;
-          let bestDist = 30;
-          for (const pt of RADIO_MAP_STATE.screenPoints) {
-            const d = Math.hypot(pt.sx - mx, pt.sy - my);
-            if (d < bestDist) { bestDist = d; best = pt; }
+          // Hit-test pixel-exato nos polígonos reais dos países!
+          const ctx = canvas.getContext("2d");
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          let hovered = null;
+          for (let i = (RADIO_MAP_STATE.hitPaths || []).length - 1; i >= 0; i--) {
+            const item = RADIO_MAP_STATE.hitPaths[i];
+            if (ctx.isPointInPath(item.path, mx * dpr, my * dpr)) {
+              hovered = item;
+              break;
+            }
           }
 
           const tip = document.getElementById("radio-map-tooltip");
-          if (best !== RADIO_MAP_STATE.hoveredProv) {
-            RADIO_MAP_STATE.hoveredProv = best;
+          const prevKey = RADIO_MAP_STATE.hoveredProv?.nation?.name;
+          const nextKey = hovered?.nation?.name;
+          if (prevKey !== nextKey) {
+            RADIO_MAP_STATE.hoveredProv = hovered;
             drawRadioMap();
           }
-          if (best && tip) {
-            const p = best.prov;
-            const rm = RES_META[p.resource] || { icon: "📦", label: p.resource || "Recurso" };
-            const spyHtml = (p.spies && p.spies.length)
-              ? `<div class="pt-1 border-t border-rose-500/30 text-rose-300 font-semibold">🕵️ Espiões aqui: ${p.spies.map(s => s.mission).join(", ")}</div>`
+
+          if (hovered && tip) {
+            const n = hovered.nation;
+            const rm = RES_META[n.mainResource || "grain"] || { icon: "📦", label: "Misto" };
+            const spyHtml = (n.spies && n.spies.length)
+              ? `<div class="pt-1 border-t border-rose-500/30 text-rose-300 font-semibold">🕵️ Espiões (${n.spies.length}): ${n.spies.map(s => `${s.province} (${s.mission})`).join(" • ")}</div>`
               : "";
             tip.innerHTML = `
               <div class="flex items-center justify-between gap-2 border-b border-white/10 pb-1">
-                <span class="font-cinzel font-bold text-emerald-300 truncate">${p.ownerName}</span>
-                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-brass-200">${p.morale}% moral</span>
+                <span class="font-cinzel font-bold text-emerald-300 truncate">${n.name}</span>
+                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-brass-200">${n.avgMorale ?? 75}% moral</span>
               </div>
-              <div class="text-[11px] text-white font-semibold">📍 ${p.name}</div>
               <div class="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] text-slate-300">
-                <span>👤 <strong class="text-white">${p.playerName}</strong></span>
-                <span>🛡️ <strong class="text-indigo-300">${p.clan}</strong></span>
-                <span>🤝 <strong class="text-sky-300 truncate">${p.coalition}</strong></span>
-                <span>${rm.icon} <strong class="text-amber-200">${rm.label}${p.doubleResource ? " (2x)" : ""}</strong></span>
-                <span>🪖 Exército: <strong class="text-orange-300 font-mono">${fmt(p.army)}</strong></span>
-                <span>💰 Econ.: <strong class="text-yellow-300 font-mono">${fmt(p.econScore)}</strong></span>
-                <span>⚔️ KDA: <strong class="text-teal-300 font-mono">${(p.kda ?? 1).toFixed(2)}</strong></span>
-                <span>💀 Ameaça: <strong class="text-fuchsia-300 font-mono">${fmt(p.threat)}</strong></span>
+                <span>👤 <strong class="text-white">${n.playerName}</strong></span>
+                <span>🛡️ <strong class="text-indigo-300">${n.clan || "Sem Clã"}</strong></span>
+                <span>🤝 <strong class="text-sky-300 truncate">${n.coalition || "Sem Coligação"}</strong></span>
+                <span>${rm.icon} <strong class="text-amber-200">${rm.label}</strong></span>
+                <span>🏴 Províncias: <strong class="text-white font-mono">${n.provinces ?? 0}</strong></span>
+                <span>🏆 Pontos: <strong class="text-brass-200 font-mono">${fmt(n.score ?? 0)}</strong></span>
+                <span>🪖 Exército: <strong class="text-orange-300 font-mono">${fmt(n.army ?? 0)}</strong></span>
+                <span>💰 Econ.: <strong class="text-yellow-300 font-mono">${fmt(n.econScore ?? 0)}</strong></span>
+                <span>⚔️ KDA: <strong class="text-teal-300 font-mono">${(n.kda ?? 1).toFixed(2)}</strong></span>
+                <span>💀 Ameaça: <strong class="text-fuchsia-300 font-mono">${fmt(n.threat ?? 0)}</strong></span>
               </div>
               ${spyHtml}
             `;
             tip.classList.remove("hidden");
             const left = Math.min(stage.clientWidth - 268, Math.max(10, mx + 16));
-            const top = Math.min(stage.clientHeight - 190, Math.max(10, my - 10));
+            const top = Math.min(stage.clientHeight - 210, Math.max(10, my - 10));
             tip.style.left = `${left}px`;
             tip.style.top = `${top}px`;
           } else if (tip) {
@@ -2768,14 +2906,14 @@
 
         canvas.addEventListener("wheel", (e) => {
           e.preventDefault();
-          zoomRadioMap(e.deltaY < 0 ? 1.15 : 0.87);
+          zoomRadioMap(e.deltaY < 0 ? 1.18 : 0.85);
         }, { passive: false });
       }
       resize();
     }
 
     function zoomRadioMap(factor) {
-      RADIO_MAP_STATE.scale = Math.min(3.5, Math.max(0.6, RADIO_MAP_STATE.scale * factor));
+      RADIO_MAP_STATE.scale = Math.min(5.0, Math.max(0.65, RADIO_MAP_STATE.scale * factor));
       drawRadioMap();
     }
 
@@ -2786,42 +2924,43 @@
       drawRadioMap();
     }
 
-    function getProvinceFillColor(p, stats) {
+    function getNationFilterColor(n, stats) {
       if (RADIO_FILTER === "spies") {
-        return (p.spies && p.spies.length > 0) ? "#f43f5e" : "#162235";
+        return (n.spies && n.spies.length > 0) ? "#e11d48" : "#182438";
       }
       if (RADIO_FILTER === "morale") {
-        const m = p.morale ?? 75;
+        const m = n.avgMorale ?? 75;
         return m < 33 ? "#dc2626" : m < 55 ? "#ea580c" : m < 72 ? "#eab308" : m < 86 ? "#22c55e" : "#10b981";
       }
       if (RADIO_FILTER === "resources") {
         const sel = document.getElementById("radio-resource-select")?.value || "all";
-        if (sel !== "all" && p.resource !== sel) return "#141f30";
-        return RES_META[p.resource]?.color || "#64748b";
+        const res = n.mainResource || "grain";
+        if (sel !== "all" && res !== sel) return "#162133";
+        return RES_META[res]?.color || "#64748b";
       }
       if (RADIO_FILTER === "coalitions") {
-        if (!p.coalition || p.coalition === "Sem Coligação") return "#1e293b";
-        const idx = stats.coalitionNames.indexOf(p.coalition);
+        if (!n.coalition || n.coalition === "Sem Coligação") return "#243247";
+        const idx = stats.coalitionNames.indexOf(n.coalition);
         return COALITION_COLORS[Math.max(0, idx) % COALITION_COLORS.length];
       }
       if (RADIO_FILTER === "alliances") {
-        if (!RADIO_SELECTED_ALLIANCE) return "#1e293b";
-        return p.clan === RADIO_SELECTED_ALLIANCE ? "#6366f1" : "#131c2b";
+        if (!RADIO_SELECTED_ALLIANCE) return "#243247";
+        return n.clan === RADIO_SELECTED_ALLIANCE ? "#6366f1" : "#151f30";
       }
       if (RADIO_FILTER === "feared") {
-        const r = stats.maxThreat > 0 ? (p.threat || 0) / stats.maxThreat : 0;
-        return `hsl(${290 + r * 65}, 82%, ${22 + r * 36}%)`;
+        const r = stats.maxThreat > 0 ? (n.threat || 0) / stats.maxThreat : 0;
+        return `hsl(${288 + r * 62}, 78%, ${24 + r * 34}%)`;
       }
       if (RADIO_FILTER === "army") {
-        const r = stats.maxArmy > 0 ? (p.army || 0) / stats.maxArmy : 0;
-        return `hsl(${38 - r * 36}, 88%, ${22 + r * 34}%)`;
+        const r = stats.maxArmy > 0 ? (n.army || 0) / stats.maxArmy : 0;
+        return `hsl(${38 - r * 36}, 85%, ${24 + r * 32}%)`;
       }
       if (RADIO_FILTER === "richest") {
-        const r = stats.maxEcon > 0 ? (p.econScore || 0) / stats.maxEcon : 0;
-        return `hsl(${48 + r * 95}, 78%, ${20 + r * 36}%)`;
+        const r = stats.maxEcon > 0 ? (n.econScore || 0) / stats.maxEcon : 0;
+        return `hsl(${46 + r * 92}, 76%, ${22 + r * 34}%)`;
       }
       if (RADIO_FILTER === "kda") {
-        const k = p.kda ?? 1;
+        const k = n.kda ?? 1;
         return k >= 2.0 ? "#10b981" : k >= 1.25 ? "#22c55e" : k >= 0.85 ? "#eab308" : k >= 0.55 ? "#f97316" : "#dc2626";
       }
       return "#334155";
@@ -2831,14 +2970,14 @@
       const el = document.getElementById("radio-map-legend");
       if (!el) return;
       const legends = {
-        spies: `<span class="text-rose-300 font-semibold">● Vermelho Pulsante:</span> Províncias com Espiões ativos/detectados`,
+        spies: `<span class="text-rose-300 font-semibold">■ Vermelho + 🕵️:</span> Países/Províncias com Espiões ativos/detectados`,
         morale: `<span><strong class="text-red-500">■</strong> &lt;33% Revolta</span><span><strong class="text-orange-500">■</strong> 33–54%</span><span><strong class="text-yellow-400">■</strong> 55–71%</span><span><strong class="text-emerald-400">■</strong> 72–100% Alta</span>`,
-        resources: Object.values(RES_META).map(r => `<span><strong style="color:${r.color}">●</strong> ${r.icon} ${r.label}</span>`).join(""),
+        resources: Object.values(RES_META).map(r => `<span><strong style="color:${r.color}">■</strong> ${r.icon} ${r.label}</span>`).join(""),
         coalitions: (LIVE_INTEL?.coalitions || []).map((c, i) => `<span><strong style="color:${COALITION_COLORS[i % COALITION_COLORS.length]}">■</strong> ${c.name}</span>`).join("") || "Sem coligações",
         alliances: RADIO_SELECTED_ALLIANCE
           ? `<span class="text-indigo-300 font-semibold">🛡️ Destacando Aliança: ${RADIO_SELECTED_ALLIANCE} (3+ jogadores no mapa)</span>`
           : `<span class="text-slate-400">Selecione uma aliança com 3+ jogadores acima</span>`,
-        feared: `<span><strong class="text-purple-400">■</strong> Baixa Ameaça → <strong class="text-fuchsia-400">■</strong> Mais Temidos (Exército + KDA + Expansão)</span>`,
+        feared: `<span><strong class="text-purple-400">■</strong> Baixa Ameaça → <strong class="text-fuchsia-400">■</strong> Mais Temidos</span>`,
         army: `<span><strong class="text-amber-500">■</strong> Exército Médio → <strong class="text-red-500">■</strong> Maior Exército</span>`,
         richest: `<span><strong class="text-yellow-500">■</strong> Economia Média → <strong class="text-emerald-400">■</strong> Mais Ricos</span>`,
         kda: `<span><strong class="text-red-500">■</strong> Pior KDA (&lt;0.6)</span><span><strong class="text-yellow-400">■</strong> Neutro (~1.0)</span><span><strong class="text-emerald-400">■</strong> Melhor KDA (≥2.0)</span>`,
@@ -2859,119 +2998,162 @@
       if (canvas.height !== Math.round(H * dpr)) canvas.height = Math.round(H * dpr);
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = "#060b14";
+
+      // Oceano cartográfico de sala de guerra
+      const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.45, 40, W * 0.5, H * 0.5, Math.max(W, H) * 0.75);
+      bgGrad.addColorStop(0, "#0b1a2e");
+      bgGrad.addColorStop(1, "#050b14");
+      ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, W, H);
 
-      // Grade tática de radar
-      ctx.strokeStyle = "rgba(52, 211, 153, 0.06)";
-      ctx.lineWidth = 1;
-      for (let gx = 0; gx < W; gx += 48) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
-      for (let gy = 0; gy < H; gy += 48) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+      if (!WORLD_GEO_CACHE) {
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "600 13px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Carregando contornos cartográficos reais do mapa...", W / 2, H / 2);
+        ensureWorldGeoLoaded();
+        updateRadioMapLegend();
+        return;
+      }
 
-      const provs = LIVE_INTEL.provinces || [];
-      if (provs.length === 0) return;
-
-      // Bounding box automático para funcionar com QUALQUER mapa do Supremacy 1914!
-      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-      provs.forEach(p => {
-        if (p.x < minX) minX = p.x;
-        if (p.x > maxX) maxX = p.x;
-        if (p.y < minY) minY = p.y;
-        if (p.y > maxY) maxY = p.y;
+      // Enriquecer cada nação da partida com recurso principal e espiões
+      const resKeys = Object.keys(RES_META);
+      const nations = (LIVE_INTEL.nations || []).map((n, idx) => {
+        const nSpies = (LIVE_INTEL.spies || []).filter(s =>
+          String(s.ownerName || "").toLowerCase() === String(n.name || "").toLowerCase() ||
+          String(s.province || "").toLowerCase().includes(String(n.name || "").toLowerCase().slice(0, 5))
+        );
+        return { ...n, mainResource: n.mainResource || resKeys[idx % resKeys.length], spies: nSpies };
       });
-      const pad = 44;
-      const spanX = Math.max(1, maxX - minX);
-      const spanY = Math.max(1, maxY - minY);
-      const fitScale = Math.min((W - pad * 2) / spanX, (H - pad * 2) / spanY);
+
+      // Mapeia ISO-3166 -> Nação da partida
+      const isoToNation = new Map();
+      nations.forEach(n => {
+        getIsoIdsForNation(n.name).forEach(iso => {
+          if (!isoToNation.has(iso)) isoToNation.set(iso, n);
+        });
+      });
+
+      // Define o enquadramento geográfico (lon/lat) conforme o cenário da partida!
+      const scenario = String(LIVE_INTEL.scenarioName || "");
+      let viewBounds = { minLon: -165, maxLon: 175, minLat: -52, maxLat: 74 }; // Mundial padrão
+      if (/balc[aã]s|3x3|10974416/i.test(scenario) || nations.length <= 14) {
+        viewBounds = { minLon: 4, maxLon: 48, minLat: 33, maxLat: 56 }; // Bálcãs + Europa Oriental
+      } else if (/31|grande guerra/i.test(scenario) || nations.length <= 20) {
+        viewBounds = { minLon: -105, maxLon: 58, minLat: 20, maxLat: 68 }; // Europa + Atlântico Norte
+      }
+
+      // Projeção Mercator suave
+      const mercY = (lat) => {
+        const rad = Math.max(-80, Math.min(80, lat)) * Math.PI / 180;
+        return Math.log(Math.tan(Math.PI / 4 + rad / 2));
+      };
+      const minMY = mercY(viewBounds.minLat);
+      const maxMY = mercY(viewBounds.maxLat);
+      const lonSpan = viewBounds.maxLon - viewBounds.minLon;
+      const mySpan = maxMY - minMY;
+      const pad = 18;
+      const baseScale = Math.min((W - pad * 2) / lonSpan, (H - pad * 2) / (mySpan * (180 / Math.PI)));
+      const S = baseScale * RADIO_MAP_STATE.scale;
+      const midLon = (viewBounds.minLon + viewBounds.maxLon) / 2;
+      const midMY = (minMY + maxMY) / 2;
       const cx = W / 2 + RADIO_MAP_STATE.tx;
       const cy = H / 2 + RADIO_MAP_STATE.ty;
-      const midX = (minX + maxX) / 2;
-      const midY = (minY + maxY) / 2;
-      const totalScale = fitScale * RADIO_MAP_STATE.scale;
+
+      const project = (lon, lat) => [
+        cx + (lon - midLon) * S,
+        cy - (mercY(lat) - midMY) * (180 / Math.PI) * S,
+      ];
+
+      // Linhas de latitude / longitude (cartografia náutica)
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+      ctx.lineWidth = 1;
+      for (let lon = -180; lon <= 180; lon += 15) {
+        const [x] = project(lon, 0);
+        if (x >= 0 && x <= W) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+      }
+      for (let lat = -60; lat <= 75; lat += 15) {
+        const [, y] = project(0, lat);
+        if (y >= 0 && y <= H) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+      }
 
       const stats = {
         coalitionNames: (LIVE_INTEL.coalitions || []).map(c => c.name),
-        maxThreat: Math.max(1, ...provs.map(p => p.threat || 0)),
-        maxArmy: Math.max(1, ...provs.map(p => p.army || 0)),
-        maxEcon: Math.max(1, ...provs.map(p => p.econScore || 0)),
+        maxThreat: Math.max(1, ...nations.map(n => n.threat || 0)),
+        maxArmy: Math.max(1, ...nations.map(n => n.army || 0)),
+        maxEcon: Math.max(1, ...nations.map(n => n.econScore || 0)),
       };
 
-      const pts = provs.map(prov => ({
-        prov,
-        sx: cx + (prov.x - midX) * totalScale,
-        sy: cy + (prov.y - midY) * totalScale,
-      }));
-      RADIO_MAP_STATE.screenPoints = pts;
+      const hitPaths = [];
+      const drawnLabels = new Map();
 
-      // Conexões sutis entre províncias do mesmo país (forma visual do território)
-      ctx.lineWidth = 1.2;
-      for (let i = 0; i < pts.length; i++) {
-        for (let j = i + 1; j < pts.length; j++) {
-          if (pts[i].prov.ownerName !== pts[j].prov.ownerName) continue;
-          const d = Math.hypot(pts[i].sx - pts[j].sx, pts[i].sy - pts[j].sy);
-          if (d < 95 * RADIO_MAP_STATE.scale) {
-            ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
-            ctx.beginPath();
-            ctx.moveTo(pts[i].sx, pts[i].sy);
-            ctx.lineTo(pts[j].sx, pts[j].sy);
-            ctx.stroke();
+      // 1) Desenha todos os continentes/países reais (neutros em cinza-azulado + ativos na cor do filtro)
+      WORLD_GEO_CACHE.forEach(geo => {
+        const nation = isoToNation.get(geo.id);
+        const path = new Path2D();
+        geo.polygons.forEach(poly => {
+          poly.forEach(ring => {
+            ring.forEach(([lon, lat], idx) => {
+              const [px, py] = project(lon, lat);
+              if (idx === 0) path.moveTo(px, py);
+              else path.lineTo(px, py);
+            });
+            path.closePath();
+          });
+        });
+
+        if (!nation) {
+          ctx.fillStyle = "#101b2c";
+          ctx.fill(path);
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+          ctx.lineWidth = 0.7;
+          ctx.stroke(path);
+          return;
+        }
+
+        const isHovered = RADIO_MAP_STATE.hoveredProv?.nation?.name === nation.name;
+        const fill = getNationFilterColor(nation, stats);
+
+        ctx.fillStyle = fill;
+        ctx.fill(path);
+        ctx.lineWidth = isHovered ? 2.2 : 1.05;
+        ctx.strokeStyle = isHovered ? "#ffffff" : "rgba(255, 255, 255, 0.42)";
+        ctx.stroke(path);
+
+        hitPaths.push({ path, nation, geo });
+
+        if (!drawnLabels.has(nation.name)) {
+          const [lx, ly] = project(geo.centroid[0], geo.centroid[1]);
+          if (lx > -40 && lx < W + 40 && ly > -20 && ly < H + 20) {
+            drawnLabels.set(nation.name, { x: lx, y: ly, nation });
           }
         }
-      }
-
-      // Desenha territórios/províncias
-      const baseR = Math.max(8, Math.min(20, (240 / Math.sqrt(provs.length)) * Math.sqrt(RADIO_MAP_STATE.scale)));
-      const labelCenters = new Map();
-
-      pts.forEach(pt => {
-        const p = pt.prov;
-        const fill = getProvinceFillColor(p, stats);
-        const isHovered = RADIO_MAP_STATE.hoveredProv?.prov?.id === p.id;
-        const hasSpy = p.spies && p.spies.length > 0;
-        const r = isHovered ? baseR * 1.28 : baseR;
-
-        // Halo suave do território
-        ctx.beginPath();
-        ctx.arc(pt.sx, pt.sy, r * 1.45, 0, Math.PI * 2);
-        ctx.fillStyle = fill + "30";
-        ctx.fill();
-
-        // Célula principal da província
-        ctx.beginPath();
-        ctx.arc(pt.sx, pt.sy, r, 0, Math.PI * 2);
-        ctx.fillStyle = fill;
-        ctx.fill();
-        ctx.lineWidth = isHovered ? 2.5 : (p.doubleResource && RADIO_FILTER === "resources" ? 2 : 1);
-        ctx.strokeStyle = isHovered ? "#ffffff" : (p.doubleResource && RADIO_FILTER === "resources" ? "#fde047" : "rgba(255,255,255,0.28)");
-        ctx.stroke();
-
-        // Ícone de espião se houver espião
-        if (hasSpy && (RADIO_FILTER === "spies" || isHovered)) {
-          ctx.beginPath();
-          ctx.arc(pt.sx, pt.sy, r * 1.65, 0, Math.PI * 2);
-          ctx.strokeStyle = "rgba(244, 63, 94, 0.85)";
-          ctx.lineWidth = 2;
-          ctx.stroke();
-          ctx.font = "12px sans-serif";
-          ctx.textAlign = "center";
-          ctx.fillText("🕵️", pt.sx, pt.sy + 4);
-        }
-
-        // Acumula centro do país para rótulo limpo
-        if (!labelCenters.has(p.ownerName)) labelCenters.set(p.ownerName, { x: 0, y: 0, n: 0, clan: p.clan });
-        const lc = labelCenters.get(p.ownerName);
-        lc.x += pt.sx; lc.y += pt.sy; lc.n++;
       });
 
-      // Rótulos dos países
-      ctx.font = "600 10px Inter, sans-serif";
+      RADIO_MAP_STATE.hitPaths = hitPaths;
+
+      // 2) Rótulos dos países e marcadores de espiões sobre as capitais reais
       ctx.textAlign = "center";
-      labelCenters.forEach((lc, country) => {
-        const lx = lc.x / lc.n;
-        const ly = lc.y / lc.n - baseR - 5;
-        const dim = RADIO_FILTER === "alliances" && RADIO_SELECTED_ALLIANCE && lc.clan !== RADIO_SELECTED_ALLIANCE;
-        ctx.fillStyle = dim ? "rgba(148,163,184,0.25)" : "rgba(248,250,252,0.92)";
-        ctx.fillText(country, lx, ly);
+      drawnLabels.forEach(({ x, y, nation }) => {
+        const hasSpy = nation.spies && nation.spies.length > 0;
+        if (hasSpy && (RADIO_FILTER === "spies" || RADIO_MAP_STATE.hoveredProv?.nation?.name === nation.name)) {
+          ctx.beginPath();
+          ctx.arc(x, y - 14, 12, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(225, 29, 72, 0.28)";
+          ctx.fill();
+          ctx.strokeStyle = "#fb7185";
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.font = "12px sans-serif";
+          ctx.fillText("🕵️", x, y - 10);
+        }
+
+        const dim = RADIO_FILTER === "alliances" && RADIO_SELECTED_ALLIANCE && nation.clan !== RADIO_SELECTED_ALLIANCE;
+        ctx.font = "700 10px Inter, sans-serif";
+        ctx.fillStyle = "rgba(2, 6, 23, 0.85)";
+        ctx.fillText(nation.name, x + 1, y + 4);
+        ctx.fillStyle = dim ? "rgba(148,163,184,0.32)" : "#f8fafc";
+        ctx.fillText(nation.name, x, y + 3);
       });
 
       updateRadioMapLegend();
