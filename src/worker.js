@@ -1,9 +1,7 @@
 /**
- * Cloudflare Pages Function — GET /api/game/:id
- * Publicado automaticamente junto com o site no Cloudflare Pages.
- *
- * Variável de ambiente opcional no painel do Cloudflare Pages:
- *   BYTRO_USER_AUTH (caso a Bytro exija um hash de sessão atualizado)
+ * Cloudflare Worker com Static Assets — Bunker 3D + Proxy Bytro
+ * - GET /api/game/:id  -> Consulta dados públicos da partida na Bytro
+ * - Qualquer outra rota -> Serve os arquivos estáticos em ./public (index.html)
  */
 
 const DEFAULT_HOST = 'xgs1.c.bytro.com';
@@ -53,25 +51,13 @@ async function queryBytro(gameId, stateType, env, startHost = DEFAULT_HOST) {
   throw new Error('Limite de redirecionamento de servidor excedido.');
 }
 
-export async function onRequestOptions() {
-  return new Response(null, { status: 204, headers: CORS_HEADERS });
-}
-
-export async function onRequestGet(context) {
-  const gameId = String(context.params.id || '').replace(/\D/g, '');
-  if (!gameId) {
-    return new Response(
-      JSON.stringify({ ok: false, error: 'ID da partida inválido.' }),
-      { status: 400, headers: CORS_HEADERS }
-    );
-  }
-
+async function handleGameApi(gameId, env) {
   try {
-    const gameRes = await queryBytro(gameId, 12, context.env);
+    const gameRes = await queryBytro(gameId, 12, env);
     const [playersRes, coalitionsRes, mapRes] = await Promise.allSettled([
-      queryBytro(gameId, 1, context.env, gameRes.host),
-      queryBytro(gameId, 2, context.env, gameRes.host),
-      queryBytro(gameId, 3, context.env, gameRes.host),
+      queryBytro(gameId, 1, env, gameRes.host),
+      queryBytro(gameId, 2, env, gameRes.host),
+      queryBytro(gameId, 3, env, gameRes.host),
     ]);
 
     const playersMap =
@@ -137,3 +123,30 @@ export async function onRequestGet(context) {
     );
   }
 }
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    if (url.pathname.startsWith('/api/')) {
+      if (request.method === 'OPTIONS') {
+        return new Response(null, { status: 204, headers: CORS_HEADERS });
+      }
+      const match = url.pathname.match(/^\/api\/game\/(\d+)$/);
+      if (match) {
+        return handleGameApi(match[1], env);
+      }
+      return new Response(
+        JSON.stringify({ ok: false, usage: 'GET /api/game/<gameId>' }),
+        { status: 404, headers: CORS_HEADERS }
+      );
+    }
+
+    // Serve o site estático (public/index.html)
+    if (env?.ASSETS) {
+      return env.ASSETS.fetch(request);
+    }
+
+    return new Response('Assets binding not configured', { status: 500 });
+  },
+};
