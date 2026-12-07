@@ -144,11 +144,19 @@ async function handleStaticMapApi(mapId) {
       headers: CORS_HEADERS,
     });
   }
-  const staticUrls = [
-    `https://static1.bytro.com/fileadmin/mapjson/live/${safeId}.json`,
-    `https://static1.bytro.com/fileadmin/mapjson/live/map_${safeId}.json`,
-    `https://www.supremacy1914.com/fileadmin/mapjson/live/${safeId}.json`,
-  ];
+  const baseId = safeId.includes('_') ? safeId.split('_')[0] : '';
+  const idVariants = baseId && baseId !== safeId ? [safeId, baseId] : [safeId];
+  const staticUrls = [];
+  for (const id of idVariants) {
+    staticUrls.push(
+      `https://static.supremacy1914.com/fileadmin/mapjson/live/${id}.json`,
+      `https://static.supremacy1914.com/mapjson/live/${id}.json`,
+      `https://static.supremacy1914.com/fileadmin/mapjson/${id}.json`,
+      `https://static.supremacy1914.com/mapjson/${id}.json`,
+      `https://static1.bytro.com/fileadmin/mapjson/live/${id}.json`,
+      `https://www.supremacy1914.com/fileadmin/mapjson/live/${id}.json`
+    );
+  }
   let rawMap = null;
   let lastStatus = 404;
   for (const u of staticUrls) {

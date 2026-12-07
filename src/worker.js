@@ -421,22 +421,20 @@ async function handleStaticMapApi(request, mapId, url) {
     return new Response(cached.body, { status: cached.status, headers: h });
   }
 
-  // Fonte oficial da Bytro: testa variantes com mapID completo (ex: 224_6) e baseId (ex: 224) em paralelo
+  // Fonte oficial do Supremacy 1914 (mapJsonServer=static.supremacy1914.com) + fallback Bytro
   const baseId = safeId.includes('_') ? safeId.split('_')[0] : '';
   const idVariants = baseId && baseId !== safeId ? [safeId, baseId] : [safeId];
   const staticUrls = [];
   for (const id of idVariants) {
     staticUrls.push(
+      `https://static.supremacy1914.com/fileadmin/mapjson/live/${id}.json`,
+      `https://static.supremacy1914.com/mapjson/live/${id}.json`,
+      `https://static.supremacy1914.com/fileadmin/mapjson/${id}.json`,
+      `https://static.supremacy1914.com/mapjson/${id}.json`,
+      `https://static.supremacy1914.com/fileadmin/mapjson/live/map_${id}.json`,
+      `https://static.supremacy1914.com/maps/${id}.json`,
       `https://static1.bytro.com/fileadmin/mapjson/live/${id}.json`,
-      `https://static1.bytro.com/fileadmin/mapjson/s1914/live/${id}.json`,
-      `https://static1.bytro.com/fileadmin/mapjson/sup/live/${id}.json`,
-      `https://static1.bytro.com/fileadmin/mapjson/sup1914/live/${id}.json`,
-      `https://static1.bytro.com/fileadmin/mapjson/${id}.json`,
-      `https://static1.bytro.com/fileadmin/mapjson/live/map_${id}.json`,
-      `https://www.supremacy1914.com/fileadmin/mapjson/live/${id}.json`,
-      `https://www.supremacy1914.com/fileadmin/mapjson/${id}.json`,
-      `https://static1.bytro.com/games/sup/mapjson/${id}.json`,
-      `https://static1.bytro.com/games/s1914/mapjson/${id}.json`
+      `https://www.supremacy1914.com/fileadmin/mapjson/live/${id}.json`
     );
   }
 
