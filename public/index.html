@@ -2913,6 +2913,34 @@
       return null;
     }
 
+    // ---- CARREGADOR OFICIAL DE POLÍGONOS DA BYTRO (QUALQUER MAPA: AMÉRICA DO SUL, 31P, 100P, 500P...) ----
+    const BYTRO_STATIC_MAP_CACHE = new Map();
+    const BYTRO_STATIC_MAP_PENDING = new Set();
+
+    async function ensureStaticMapLoaded(mapID) {
+      if (!mapID) return null;
+      const key = String(mapID);
+      if (BYTRO_STATIC_MAP_CACHE.has(key)) return BYTRO_STATIC_MAP_CACHE.get(key);
+      if (BYTRO_STATIC_MAP_PENDING.has(key)) return null;
+      BYTRO_STATIC_MAP_PENDING.add(key);
+
+      try {
+        const base = getDefaultProxyUrl().replace(/\/api\/game\/?$/, "");
+        const res = await fetch(`${base}/api/map/${encodeURIComponent(key)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.ok && Array.isArray(data.provinces) && data.provinces.length > 0) {
+            BYTRO_STATIC_MAP_CACHE.set(key, data);
+            BYTRO_STATIC_MAP_PENDING.delete(key);
+            drawRadioMap();
+            return data;
+          }
+        }
+      } catch (e) {}
+      BYTRO_STATIC_MAP_PENDING.delete(key);
+      return null;
+    }
+
     function initRadioMapCanvas() {
       const canvas = document.getElementById("radio-map-canvas");
       const stage = document.getElementById("radio-map-stage");
@@ -3125,10 +3153,16 @@
       const nations = LIVE_INTEL.nations || [];
       const allProvs = LIVE_INTEL.provinces || [];
       const scenario = String(LIVE_INTEL.scenarioName || "");
-      const isBalkans = /balc[aã]s|3x3|10974416/i.test(scenario) || LIVE_INTEL.gameId === 10974416;
-      const hasImportedPolys = allProvs.some(p => Array.isArray(p.poly) && p.poly.length >= 3);
+      const mapID = LIVE_INTEL.mapID ? String(LIVE_INTEL.mapID) : null;
+      const staticMap = mapID ? BYTRO_STATIC_MAP_CACHE.get(mapID) : null;
+      if (mapID && !staticMap) {
+        ensureStaticMapLoaded(mapID);
+      }
+
+      const isBalkans = !staticMap && (/balc[aã]s|3x3|10974416/i.test(scenario) || LIVE_INTEL.gameId === 10974416);
+      const hasImportedPolys = !staticMap && allProvs.some(p => Array.isArray(p.poly) && p.poly.length >= 3);
       const xyProvs = allProvs.filter(p => typeof p.x === "number" && typeof p.y === "number" && (p.x !== 0 || p.y !== 0));
-      const hasLiveXY = !isBalkans && !hasImportedPolys && xyProvs.length >= 6;
+      const hasLiveXY = !staticMap && !isBalkans && !hasImportedPolys && xyProvs.length >= 6;
 
       // Helper bilíngue PT/EN para casar nomes da Bytro com o mapa dos Bálcãs
       const findNationBilingual = (nationMap, targetName) => {
@@ -3159,9 +3193,8 @@
         return null;
       };
 
-      // Constrói polígonos Voronoi locais a partir das coordenadas reais (x,y) da Bytro (funciona para QUALQUER mapa!)
+      // Constrói polígonos Voronoi locais a partir das coordenadas reais (x,y) da Bytro (fallback se CDN falhar)
       const buildVoronoiFromBytroXY = (pts) => {
-        // Estima distância média ao vizinho mais próximo para recortar oceanos/costas fielmente
         const nnDists = pts.map((p, i) => {
           let best = Infinity;
           for (let j = 0; j < pts.length; j++) {
@@ -3176,13 +3209,11 @@
         const maxR = medianNN * 1.15;
 
         return pts.map((p, i) => {
-          // Dodecágono inicial de raio local (mantém formato real da costa/oceano)
           let poly = [];
           for (let k = 0; k < 12; k++) {
             const ang = (k / 12) * Math.PI * 2;
             poly.push([p.x + Math.cos(ang) * maxR, p.y + Math.sin(ang) * maxR]);
           }
-          // Recorta contra todos os vizinhos próximos (Voronoi exato!)
           for (let j = 0; j < pts.length; j++) {
             if (i === j) continue;
             const d = Math.hypot(p.x - pts[j].x, p.y - pts[j].y);
@@ -3201,44 +3232,67 @@
         });
       };
 
-      // MODO OFICIAL (IDÊNTICO AO MANOLO): Polígonos exatos da Bytro OU Voronoi real das coordenadas (x,y) da Bytro!
-      if (hasImportedPolys || hasLiveXY || (isBalkans && BALKANS_EXACT_CACHE)) {
+      // MODO OFICIAL (100% IDÊNTICO AO MANOLO): Polígonos oficiais da CDN static1.bytro.com (qualquer mapa!)
+      if (staticMap || hasImportedPolys || hasLiveXY || (isBalkans && BALKANS_EXACT_CACHE)) {
         const provsByNation = new Map();
+        const liveProvById = new Map();
         allProvs.forEach(p => {
           const key = String(p.ownerName || "").toLowerCase();
           if (!provsByNation.has(key)) provsByNation.set(key, []);
           provsByNation.get(key).push(p);
+          if (p.id != null) liveProvById.set(Number(p.id), p);
         });
         const nationByName = new Map();
-        nations.forEach(n => nationByName.set(String(n.name || "").toLowerCase(), n));
+        const nationById = new Map();
+        nations.forEach(n => {
+          nationByName.set(String(n.name || "").toLowerCase(), n);
+          if (n.playerID != null) nationById.set(Number(n.playerID), n);
+        });
         const resKeys = Object.keys(RES_META);
 
-        const polyItems = hasImportedPolys
-          ? allProvs.filter(p => Array.isArray(p.poly) && p.poly.length >= 3).map((p, idx) => ({
-              id: p.id ?? `imp-${idx}`,
-              nationName: p.ownerName || "Neutro",
-              cx: p.x ?? p.poly[0][0],
-              cy: p.y ?? p.poly[0][1],
-              poly: p.poly,
-              prov: p,
-            }))
-          : hasLiveXY
-            ? buildVoronoiFromBytroXY(xyProvs)
-            : BALKANS_EXACT_CACHE.map((bp, idx) => {
-                const nObj = findNationBilingual(nationByName, bp.n) || { name: bp.n, playerName: "IA", clan: "Sem Clã", coalition: "Sem Coligação", avgMorale: 70, army: 10, econScore: 100, kda: 0, threat: 10 };
-                const nList = provsByNation.get(String(nObj.name).toLowerCase()) || provsByNation.get(String(bp.n).toLowerCase()) || [];
-                const matchProv = nList[idx % Math.max(1, nList.length)];
-                const prov = {
-                  id: `b-${bp.id}`,
-                  name: matchProv?.name || `${nObj.name} • Província #${bp.id}`,
-                  ownerName: nObj.name,
-                  morale: matchProv?.morale ?? (nObj.avgMorale ?? 70),
-                  resource: matchProv?.resource ?? resKeys[bp.id % resKeys.length],
-                  doubleResource: matchProv?.doubleResource ?? false,
-                  spies: matchProv?.spies || [],
-                };
-                return { id: bp.id, nationName: nObj.name, cx: bp.cx, cy: bp.cy, poly: bp.p, prov, nation: nObj };
-              });
+        const polyItems = staticMap
+          ? staticMap.provinces.map((sp) => {
+              const live = liveProvById.get(Number(sp.id));
+              const nObj = (live?.ownerID != null ? nationById.get(Number(live.ownerID)) : null)
+                || (live?.ownerName ? nationByName.get(String(live.ownerName).toLowerCase()) : null)
+                || { name: live?.ownerName || "Neutro", playerName: "IA", clan: "Sem Clã", coalition: "Sem Coligação", avgMorale: 70, army: 10, econScore: 100, kda: 0, threat: 10 };
+              const prov = {
+                id: sp.id,
+                name: live?.name || sp.name || `Província #${sp.id}`,
+                ownerName: nObj.name,
+                morale: live?.morale ?? nObj.avgMorale ?? 70,
+                resource: live?.resource || "grain",
+                doubleResource: Boolean(live?.doubleResource),
+                spies: live?.spies || [],
+              };
+              return { id: sp.id, nationName: nObj.name, cx: sp.cx, cy: sp.cy, poly: sp.poly, prov, nation: nObj };
+            })
+          : hasImportedPolys
+            ? allProvs.filter(p => Array.isArray(p.poly) && p.poly.length >= 3).map((p, idx) => ({
+                id: p.id ?? `imp-${idx}`,
+                nationName: p.ownerName || "Neutro",
+                cx: p.x ?? p.poly[0][0],
+                cy: p.y ?? p.poly[0][1],
+                poly: p.poly,
+                prov: p,
+              }))
+            : hasLiveXY
+              ? buildVoronoiFromBytroXY(xyProvs)
+              : BALKANS_EXACT_CACHE.map((bp, idx) => {
+                  const nObj = findNationBilingual(nationByName, bp.n) || { name: bp.n, playerName: "IA", clan: "Sem Clã", coalition: "Sem Coligação", avgMorale: 70, army: 10, econScore: 100, kda: 0, threat: 10 };
+                  const nList = provsByNation.get(String(nObj.name).toLowerCase()) || provsByNation.get(String(bp.n).toLowerCase()) || [];
+                  const matchProv = nList[idx % Math.max(1, nList.length)];
+                  const prov = {
+                    id: `b-${bp.id}`,
+                    name: matchProv?.name || `${nObj.name} • Província #${bp.id}`,
+                    ownerName: nObj.name,
+                    morale: matchProv?.morale ?? (nObj.avgMorale ?? 70),
+                    resource: matchProv?.resource ?? resKeys[bp.id % resKeys.length],
+                    doubleResource: matchProv?.doubleResource ?? false,
+                    spies: matchProv?.spies || [],
+                  };
+                  return { id: bp.id, nationName: nObj.name, cx: bp.cx, cy: bp.cy, poly: bp.p, prov, nation: nObj };
+                });
 
         // Enquadramento automático (bounding box exato dos polígonos)
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -3674,15 +3728,17 @@
       statusEl.className = "text-[11px] font-mono text-amber-300";
 
       try {
-        const qs = bytroHost ? `?host=${encodeURIComponent(bytroHost)}` : "";
-        const res = await fetch(`${baseProxy}/${gameId}${qs}`);
+        const params = new URLSearchParams({ v: "2" });
+        if (bytroHost) params.set("host", bytroHost);
+        const res = await fetch(`${baseProxy}/${gameId}?${params.toString()}`);
         const data = await res.json();
         if (!res.ok || !data.ok) {
           throw new Error(data.error || `Erro HTTP ${res.status}`);
         }
 
+        if (data.mapID) ensureStaticMapLoaded(data.mapID);
         const cacheTag = res.headers.get("X-Bunker-Cache") === "HIT" ? " (Cache Edge 10m)" : "";
-        applyLiveIntelData(data, `Proxy Live #g${data.gameId}${data.day != null ? ` • Dia ${data.day}` : ""}${cacheTag}`);
+        applyLiveIntelData(data, `Proxy Live #g${data.gameId}${data.day != null ? ` • Dia ${data.day}` : ""}${data.mapID ? ` • Mapa ${data.mapID}` : ""}${cacheTag}`);
 
         statusEl.textContent = `Sincronizado (${data.shardHost})${cacheTag}`;
         statusEl.className = "text-[11px] font-mono text-emerald-300";

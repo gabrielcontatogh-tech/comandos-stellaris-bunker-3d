@@ -287,9 +287,16 @@ function normalizeFullState(gameId, host, raw) {
       members: nations.filter((n) => n.teamID === Number(tid)).map((n) => `${n.name} (${n.playerName})`),
     }));
 
+  const mapID =
+    mapState?.map?.mapID ??
+    mapState?.mapID ??
+    gameInfo?.mapID ??
+    null;
+
   return {
     ok: true,
     gameId: Number(gameId),
+    mapID: mapID != null ? String(mapID) : null,
     shardHost: host,
     fetchedAt: new Date().toISOString(),
     day: gameInfo.dayOfGame ?? gameInfo.day ?? null,
@@ -303,6 +310,117 @@ function normalizeFullState(gameId, host, raw) {
     provinces: enrichedProvinces,
     spies,
   };
+}
+
+/**
+ * Decodifica o campo Base64 `b` (borders_base_64) oficial da Bytro:
+ * pares de inteiros uint16 big-endian (x, y) — 4 bytes por vértice.
+ */
+function decodeBytroBorderB64(b64) {
+  if (!b64 || typeof b64 !== 'string') return [];
+  try {
+    const bin = atob(b64);
+    const len = bin.length;
+    const pts = [];
+    for (let i = 0; i + 3 < len; i += 4) {
+      const x = (bin.charCodeAt(i) << 8) | bin.charCodeAt(i + 1);
+      const y = (bin.charCodeAt(i + 2) << 8) | bin.charCodeAt(i + 3);
+      pts.push([x, y]);
+    }
+    return pts;
+  } catch {
+    return [];
+  }
+}
+
+async function handleStaticMapApi(request, mapId, url) {
+  const safeId = String(mapId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!safeId) {
+    return new Response(JSON.stringify({ ok: false, error: 'mapID inválido.' }), {
+      status: 400,
+      headers: CORS_HEADERS,
+    });
+  }
+
+  const cache = caches.default;
+  const cacheKey = new Request(url.toString(), { method: 'GET' });
+  const cached = await cache.match(cacheKey);
+  if (cached) {
+    const h = new Headers(cached.headers);
+    h.set('X-Bunker-Cache', 'HIT');
+    return new Response(cached.body, { status: cached.status, headers: h });
+  }
+
+  // Fonte oficial da Bytro usada pelo jogo e por bots como Manolo / Conlyse
+  const staticUrls = [
+    `https://static1.bytro.com/fileadmin/mapjson/live/${safeId}.json`,
+    `https://static1.bytro.com/fileadmin/mapjson/live/map_${safeId}.json`,
+  ];
+
+  let rawMap = null;
+  let lastStatus = 404;
+  for (const u of staticUrls) {
+    try {
+      const res = await fetch(u, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        },
+      });
+      lastStatus = res.status;
+      if (res.ok) {
+        rawMap = await res.json();
+        break;
+      }
+    } catch {}
+  }
+
+  if (!rawMap) {
+    return new Response(
+      JSON.stringify({ ok: false, mapID: safeId, error: `Mapa estático ${safeId} não encontrado na CDN da Bytro (HTTP ${lastStatus}).` }),
+      { status: 502, headers: CORS_HEADERS }
+    );
+  }
+
+  const locs = rawMap?.locations?.[1] || rawMap?.locations || [];
+  const provinces = [];
+  for (const loc of locs) {
+    if (!loc || typeof loc !== 'object') continue;
+    // Ignora províncias marítimas (SeaProvince não tem nome de terra ou tem @c SeaProvince)
+    const cls = String(loc['@c'] || '');
+    if (/sea/i.test(cls)) continue;
+    const poly = decodeBytroBorderB64(loc.b);
+    if (poly.length < 3) continue;
+    const cx = loc.c?.x ?? loc.p?.x ?? poly[0][0];
+    const cy = loc.c?.y ?? loc.p?.y ?? poly[0][1];
+    provinces.push({
+      id: loc.id,
+      name: loc.n || `Província #${loc.id}`,
+      cx,
+      cy,
+      poly,
+    });
+  }
+
+  const payload = {
+    ok: true,
+    mapID: safeId,
+    width: rawMap.width || null,
+    height: rawMap.height || null,
+    provinceCount: provinces.length,
+    provinces,
+  };
+
+  const response = new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: {
+      ...CORS_HEADERS,
+      'Cache-Control': 'public, max-age=86400', // 24 horas de cache no Edge!
+      'X-Bunker-Cache': 'MISS',
+    },
+  });
+  await cache.put(cacheKey, response.clone());
+  return response;
 }
 
 async function handleGameApi(request, gameId, url, env) {
@@ -359,12 +477,16 @@ export default {
       if (request.method === 'OPTIONS') {
         return new Response(null, { status: 204, headers: CORS_HEADERS });
       }
-      const match = url.pathname.match(/^\/api\/game\/(\d+)$/);
-      if (match) {
-        return handleGameApi(request, match[1], url, env);
+      const matchGame = url.pathname.match(/^\/api\/game\/(\d+)$/);
+      if (matchGame) {
+        return handleGameApi(request, matchGame[1], url, env);
+      }
+      const matchMap = url.pathname.match(/^\/api\/map\/([a-zA-Z0-9_-]+)$/);
+      if (matchMap) {
+        return handleStaticMapApi(request, matchMap[1], url);
       }
       return new Response(
-        JSON.stringify({ ok: false, usage: 'GET /api/game/<gameId>?host=xgsXXX.c.bytro.com' }),
+        JSON.stringify({ ok: false, usage: 'GET /api/game/<gameId> ou GET /api/map/<mapId>' }),
         { status: 404, headers: CORS_HEADERS }
       );
     }
