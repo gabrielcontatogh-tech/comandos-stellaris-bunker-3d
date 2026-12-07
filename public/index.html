@@ -603,9 +603,13 @@
             <input id="sync-game-id" type="text" value="10974416" placeholder="Ex: 10974416" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white font-mono text-xs focus:outline-none focus:border-emerald-400" />
           </div>
           <div>
-            <label for="sync-proxy-url" class="block text-[11px] font-mono uppercase text-slate-400 mb-1">URL do Proxy</label>
-            <input id="sync-proxy-url" type="text" value="http://localhost:3000/api/game" placeholder="http://localhost:3000/api/game" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white font-mono text-xs focus:outline-none focus:border-emerald-400" />
+            <label for="sync-bytro-host" class="block text-[11px] font-mono uppercase text-slate-400 mb-1">Servidor Bytro (opcional)</label>
+            <input id="sync-bytro-host" type="text" value="" placeholder="Ex: xgs123.c.bytro.com" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white font-mono text-xs focus:outline-none focus:border-emerald-400" />
           </div>
+        </div>
+        <div>
+          <label for="sync-proxy-url" class="block text-[11px] font-mono uppercase text-slate-400 mb-1">URL do Proxy</label>
+          <input id="sync-proxy-url" type="text" value="http://localhost:3000/api/game" placeholder="https://seu-worker.workers.dev/api/game" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white font-mono text-xs focus:outline-none focus:border-emerald-400" />
         </div>
         <div class="flex items-center gap-2">
           <button id="btn-run-sync" onclick="syncMatchById()" class="btn-fluid px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-void font-bold text-xs flex items-center gap-1.5">
@@ -616,7 +620,7 @@
         <div id="sync-result-box" class="hidden rounded-2xl bg-black/35 border border-white/10 p-3.5 space-y-2 text-xs"></div>
       </div>
       <div class="px-5 py-3 border-t border-white/10 flex items-center justify-between bg-black/25 text-[11px] text-slate-400">
-        <span>Inicie localmente com: <code class="text-brass-300 font-mono">node bytro-proxy/server.mjs</code></span>
+        <span>Dica: veja o host <code class="text-brass-300 font-mono">xgs*.c.bytro.com</code> no F12 → Network do jogo.</span>
         <button onclick="closeSyncModal()" class="btn-fluid px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs">Fechar</button>
       </div>
     </div>
@@ -1938,8 +1942,11 @@
       if (!modal) return;
       modal.classList.remove("hidden");
       const savedProxy = localStorage.getItem("bunker_bytro_proxy");
+      const savedHost = localStorage.getItem("bunker_bytro_host");
       const proxyInput = document.getElementById("sync-proxy-url");
+      const hostInput = document.getElementById("sync-bytro-host");
       if (proxyInput) proxyInput.value = savedProxy || getDefaultProxyUrl();
+      if (hostInput && savedHost) hostInput.value = savedHost;
     }
 
     function closeSyncModal() {
@@ -1948,12 +1955,14 @@
 
     async function syncMatchById() {
       const idInput = document.getElementById("sync-game-id");
+      const hostInput = document.getElementById("sync-bytro-host");
       const proxyInput = document.getElementById("sync-proxy-url");
       const statusEl = document.getElementById("sync-status");
       const resultBox = document.getElementById("sync-result-box");
       const btn = document.getElementById("btn-run-sync");
 
       const gameId = (idInput?.value || "").replace(/\D/g, "");
+      const bytroHost = (hostInput?.value || "").trim();
       const baseProxy = (proxyInput?.value || getDefaultProxyUrl()).replace(/\/+$/, "");
 
       if (!gameId) {
@@ -1963,12 +1972,16 @@
       }
 
       localStorage.setItem("bunker_bytro_proxy", baseProxy);
+      if (bytroHost) localStorage.setItem("bunker_bytro_host", bytroHost);
+      else localStorage.removeItem("bunker_bytro_host");
+
       if (btn) btn.disabled = true;
       statusEl.textContent = `Consultando partida #${gameId}...`;
       statusEl.className = "text-[11px] font-mono text-amber-300";
 
       try {
-        const res = await fetch(`${baseProxy}/${gameId}`);
+        const qs = bytroHost ? `?host=${encodeURIComponent(bytroHost)}` : "";
+        const res = await fetch(`${baseProxy}/${gameId}${qs}`);
         const data = await res.json();
         if (!res.ok || !data.ok) {
           throw new Error(data.error || `Erro HTTP ${res.status}`);
