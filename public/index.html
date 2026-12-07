@@ -2431,6 +2431,7 @@
         if (saved) LIVE_INTEL = finalizeIntelObject(JSON.parse(saved));
       } catch (e) {}
       if (!LIVE_INTEL) LIVE_INTEL = buildScenarioPreset("balkans3x3");
+      if (LIVE_INTEL?.mapID) ensureStaticMapLoaded(LIVE_INTEL.mapID);
       renderIntelPanel();
     }
 
@@ -2916,29 +2917,43 @@
     // ---- CARREGADOR OFICIAL DE POLÍGONOS DA BYTRO (QUALQUER MAPA: AMÉRICA DO SUL, 31P, 100P, 500P...) ----
     const BYTRO_STATIC_MAP_CACHE = new Map();
     const BYTRO_STATIC_MAP_PENDING = new Set();
+    const BYTRO_STATIC_MAP_ERRORS = new Map();
 
-    async function ensureStaticMapLoaded(mapID) {
+    async function ensureStaticMapLoaded(mapID, forceRetry = false) {
       if (!mapID) return null;
       const key = String(mapID);
+      if (forceRetry) {
+        BYTRO_STATIC_MAP_ERRORS.delete(key);
+        BYTRO_STATIC_MAP_CACHE.delete(key);
+      }
       if (BYTRO_STATIC_MAP_CACHE.has(key)) return BYTRO_STATIC_MAP_CACHE.get(key);
       if (BYTRO_STATIC_MAP_PENDING.has(key)) return null;
+      if (!forceRetry && BYTRO_STATIC_MAP_ERRORS.has(key)) return null;
+
       BYTRO_STATIC_MAP_PENDING.add(key);
+      BYTRO_STATIC_MAP_ERRORS.delete(key);
+      drawRadioMap();
 
       try {
-        const base = getDefaultProxyUrl().replace(/\/api\/game\/?$/, "");
+        const savedProxy = localStorage.getItem("bunker_bytro_proxy") || getDefaultProxyUrl();
+        const base = savedProxy.replace(/\/api\/game\/?$/i, "").replace(/\/+$/, "");
         const res = await fetch(`${base}/api/map/${encodeURIComponent(key)}`);
-        if (res.ok) {
-          const data = await res.json();
-          if (data.ok && Array.isArray(data.provinces) && data.provinces.length > 0) {
-            BYTRO_STATIC_MAP_CACHE.set(key, data);
-            BYTRO_STATIC_MAP_PENDING.delete(key);
-            drawRadioMap();
-            return data;
-          }
+        let data = null;
+        try { data = await res.json(); } catch {}
+        if (res.ok && data?.ok && Array.isArray(data.provinces) && data.provinces.length > 0) {
+          BYTRO_STATIC_MAP_CACHE.set(key, data);
+          BYTRO_STATIC_MAP_ERRORS.delete(key);
+        } else {
+          const msg = data?.error || `HTTP ${res.status} em ${base}/api/map/${key}`;
+          BYTRO_STATIC_MAP_ERRORS.set(key, msg);
         }
-      } catch (e) {}
+      } catch (e) {
+        BYTRO_STATIC_MAP_ERRORS.set(key, e?.message || "Falha de rede ao buscar /api/map");
+      }
+
       BYTRO_STATIC_MAP_PENDING.delete(key);
-      return null;
+      drawRadioMap();
+      return BYTRO_STATIC_MAP_CACHE.get(key) || null;
     }
 
     function initRadioMapCanvas() {
@@ -2962,6 +2977,17 @@
         RADIO_MAP_STATE.inited = true;
         RADIO_MAP_STATE.hitProvinces = [];
         window.addEventListener("resize", resize);
+
+        canvas.addEventListener("click", (e) => {
+          const btn = RADIO_MAP_STATE.retryBtnRect;
+          if (!btn || !LIVE_INTEL?.mapID) return;
+          const rect = canvas.getBoundingClientRect();
+          const mx = e.clientX - rect.left;
+          const my = e.clientY - rect.top;
+          if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
+            ensureStaticMapLoaded(LIVE_INTEL.mapID, true);
+          }
+        });
 
         canvas.addEventListener("mousedown", (e) => {
           RADIO_MAP_STATE.isDragging = true;
@@ -3150,12 +3176,14 @@
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, W, H);
 
+      RADIO_MAP_STATE.retryBtnRect = null;
       const nations = LIVE_INTEL.nations || [];
       const allProvs = LIVE_INTEL.provinces || [];
       const scenario = String(LIVE_INTEL.scenarioName || "");
       const mapID = LIVE_INTEL.mapID ? String(LIVE_INTEL.mapID) : null;
       const staticMap = mapID ? BYTRO_STATIC_MAP_CACHE.get(mapID) : null;
-      if (mapID && !staticMap) {
+      const staticMapErr = mapID ? BYTRO_STATIC_MAP_ERRORS.get(mapID) : null;
+      if (mapID && !staticMap && !staticMapErr && !BYTRO_STATIC_MAP_PENDING.has(mapID)) {
         ensureStaticMapLoaded(mapID);
       }
 
@@ -3163,6 +3191,50 @@
       const hasImportedPolys = !staticMap && allProvs.some(p => Array.isArray(p.poly) && p.poly.length >= 3);
       const xyProvs = allProvs.filter(p => typeof p.x === "number" && typeof p.y === "number" && (p.x !== 0 || p.y !== 0));
       const hasLiveXY = !staticMap && !isBalkans && !hasImportedPolys && xyProvs.length >= 6;
+
+      // Trava de carregamento: aguarda os polígonos oficiais da Bytro em vez de desenhar o mapa Natural Earth errado
+      if (mapID && !staticMap && !hasImportedPolys && BYTRO_STATIC_MAP_PENDING.has(mapID)) {
+        RADIO_MAP_STATE.hitProvinces = [];
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "600 13px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`Carregando geometria oficial do mapa #${mapID} (Bytro CDN)...`, W / 2, H / 2 - 8);
+        ctx.fillStyle = "#64748b";
+        ctx.font = "500 11px Inter, sans-serif";
+        ctx.fillText("Polígonos reais de províncias e fronteiras nacionais (padrão Manolo)", W / 2, H / 2 + 14);
+        updateRadioMapLegend();
+        return;
+      }
+
+      // Trava de erro: se /api/map falhar e não houver polígonos importados nem XY da Bytro, NÃO cai no Natural Earth falso
+      if (mapID && !staticMap && !hasImportedPolys && !hasLiveXY && staticMapErr) {
+        RADIO_MAP_STATE.hitProvinces = [];
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#fda4af";
+        ctx.font = "700 13px Inter, sans-serif";
+        ctx.fillText(`Não foi possível carregar os polígonos oficiais do mapa #${mapID}`, W / 2, H / 2 - 34);
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "500 11px monospace";
+        ctx.fillText(String(staticMapErr).slice(0, 90), W / 2, H / 2 - 12);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "500 11px Inter, sans-serif";
+        ctx.fillText("Dica: verifique se o Worker publicado contém /api/map/:mapId ou use o Extrator 1-Clique do jogo.", W / 2, H / 2 + 10);
+
+        const bw = 164, bh = 30, bx = W / 2 - bw / 2, by = H / 2 + 28;
+        ctx.fillStyle = "rgba(16, 185, 129, 0.2)";
+        ctx.strokeStyle = "#34d399";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, 8) : ctx.rect(bx, by, bw, bh);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#a7f3d0";
+        ctx.font = "700 11px Inter, sans-serif";
+        ctx.fillText("↻ Tentar novamente", W / 2, by + 19);
+        RADIO_MAP_STATE.retryBtnRect = { x: bx, y: by, w: bw, h: bh };
+        updateRadioMapLegend();
+        return;
+      }
 
       // Helper bilíngue PT/EN para casar nomes da Bytro com o mapa dos Bálcãs
       const findNationBilingual = (nationMap, targetName) => {
@@ -3232,7 +3304,7 @@
         });
       };
 
-      // MODO OFICIAL (100% IDÊNTICO AO MANOLO): Polígonos oficiais da CDN static1.bytro.com (qualquer mapa!)
+      // MODO OFICIAL (100% IDÊNTICO AO MANOLO): Polígonos oficiais da CDN static1.bytro.com ou extraídos do jogo!
       if (staticMap || hasImportedPolys || hasLiveXY || (isBalkans && BALKANS_EXACT_CACHE)) {
         const provsByNation = new Map();
         const liveProvById = new Map();
@@ -3268,14 +3340,19 @@
               return { id: sp.id, nationName: nObj.name, cx: sp.cx, cy: sp.cy, poly: sp.poly, prov, nation: nObj };
             })
           : hasImportedPolys
-            ? allProvs.filter(p => Array.isArray(p.poly) && p.poly.length >= 3).map((p, idx) => ({
-                id: p.id ?? `imp-${idx}`,
-                nationName: p.ownerName || "Neutro",
-                cx: p.x ?? p.poly[0][0],
-                cy: p.y ?? p.poly[0][1],
-                poly: p.poly,
-                prov: p,
-              }))
+            ? allProvs.filter(p => Array.isArray(p.poly) && p.poly.length >= 3).map((p, idx) => {
+                const nObj = (p.ownerID != null ? nationById.get(Number(p.ownerID)) : null)
+                  || (p.ownerName ? nationByName.get(String(p.ownerName).toLowerCase()) : null);
+                return {
+                  id: p.id ?? `imp-${idx}`,
+                  nationName: nObj?.name || p.ownerName || "Neutro",
+                  cx: p.x ?? p.poly[0][0],
+                  cy: p.y ?? p.poly[0][1],
+                  poly: p.poly,
+                  prov: p,
+                  nation: nObj || undefined,
+                };
+              })
             : hasLiveXY
               ? buildVoronoiFromBytroXY(xyProvs)
               : BALKANS_EXACT_CACHE.map((bp, idx) => {
@@ -3318,14 +3395,30 @@
         const hitProvinces = [];
         const spyPins = [];
         const labelSums = new Map();
+        const edgeOwners = new Map();
+        let hoveredPath = null;
+        const doubleResPaths = [];
 
+        // 1) Preenche cada província e registra arestas para diferenciar fronteira interna vs fronteira nacional (estilo Manolo)
         polyItems.forEach(it => {
           const nation = it.nation || nationByName.get(String(it.nationName).toLowerCase()) || { name: it.nationName, playerName: "IA", clan: "Sem Clã", coalition: "Sem Coligação", avgMorale: 75, army: 100, econScore: 800, kda: 1, threat: 80 };
+          const ownerKey = nation.playerID != null ? `p:${nation.playerID}` : `n:${nation.name}`;
           const cellPath = new Path2D();
-          it.poly.forEach(([px, py], i) => {
+          const pts = it.poly;
+          for (let i = 0; i < pts.length; i++) {
+            const [px, py] = pts[i];
             if (i === 0) cellPath.moveTo(tx(px), ty(py));
             else cellPath.lineTo(tx(px), ty(py));
-          });
+            const [nx, ny] = pts[(i + 1) % pts.length];
+            const ax = Math.round(px), ay = Math.round(py), bx = Math.round(nx), by = Math.round(ny);
+            const eKey = ax < bx || (ax === bx && ay <= by) ? `${ax},${ay}|${bx},${by}` : `${bx},${by}|${ax},${ay}`;
+            const rec = edgeOwners.get(eKey);
+            if (!rec) {
+              edgeOwners.set(eKey, { ax, ay, bx, by, o1: ownerKey, o2: null });
+            } else {
+              rec.o2 = ownerKey;
+            }
+          }
           cellPath.closePath();
 
           const isHovered = RADIO_MAP_STATE.hoveredProv?.prov?.id === it.prov.id;
@@ -3333,11 +3426,9 @@
 
           ctx.fillStyle = fill;
           ctx.fill(cellPath);
-          ctx.lineWidth = isHovered ? 2.4 : (it.prov.doubleResource && RADIO_FILTER === "resources" ? 1.8 : 0.9);
-          ctx.strokeStyle = isHovered
-            ? "#ffffff"
-            : (it.prov.doubleResource && RADIO_FILTER === "resources" ? "#fde047" : "rgba(6, 11, 20, 0.72)");
-          ctx.stroke(cellPath);
+
+          if (isHovered) hoveredPath = cellPath;
+          else if (it.prov.doubleResource && RADIO_FILTER === "resources") doubleResPaths.push(cellPath);
 
           hitProvinces.push({ countryPath: null, cellPath, prov: it.prov, nation });
 
@@ -3346,10 +3437,50 @@
             spyPins.push({ x: scx, y: scy });
           }
 
-          if (!labelSums.has(nation.name)) labelSums.set(nation.name, { x: 0, y: 0, c: 0, nation });
-          const ls = labelSums.get(nation.name);
+          if (!labelSums.has(ownerKey)) labelSums.set(ownerKey, { x: 0, y: 0, c: 0, nation });
+          const ls = labelSums.get(ownerKey);
           ls.x += scx; ls.y += scy; ls.c++;
         });
+
+        // 2) Estradas / conexões oficiais da Bytro (estilo Manolo, super sutis)
+        if (staticMap?.connections?.length) {
+          ctx.beginPath();
+          for (const [x1, y1, x2, y2] of staticMap.connections) {
+            ctx.moveTo(tx(x1), ty(y1));
+            ctx.lineTo(tx(x2), ty(y2));
+          }
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+          ctx.lineWidth = 0.6;
+          ctx.stroke();
+        }
+
+        // 3) Fronteiras internas de província (finas) vs Fronteiras nacionais e costa (grossas e nítidas — igual ao Manolo!)
+        const internalPath = new Path2D();
+        const nationalPath = new Path2D();
+        edgeOwners.forEach(({ ax, ay, bx, by, o1, o2 }) => {
+          const target = (o2 && o1 === o2) ? internalPath : nationalPath;
+          target.moveTo(tx(ax), ty(ay));
+          target.lineTo(tx(bx), ty(by));
+        });
+        ctx.strokeStyle = "rgba(6, 11, 20, 0.55)";
+        ctx.lineWidth = 0.75;
+        ctx.stroke(internalPath);
+
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.72)";
+        ctx.lineWidth = 1.65;
+        ctx.stroke(nationalPath);
+
+        // Destaques de recurso 2x e província sob o cursor
+        if (doubleResPaths.length) {
+          ctx.strokeStyle = "#fde047";
+          ctx.lineWidth = 1.8;
+          doubleResPaths.forEach(p => ctx.stroke(p));
+        }
+        if (hoveredPath) {
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2.4;
+          ctx.stroke(hoveredPath);
+        }
 
         RADIO_MAP_STATE.hitProvinces = hitProvinces;
 
@@ -3367,7 +3498,8 @@
         });
 
         labelSums.forEach(({ x, y, c, nation }) => {
-          const lx = x / c, ly = y / c;
+          const lx = (typeof nation.labelX === "number" && nation.labelX > 0) ? tx(nation.labelX) : (x / c);
+          const ly = (typeof nation.labelY === "number" && nation.labelY > 0) ? ty(nation.labelY) : (y / c);
           const dim = RADIO_FILTER === "alliances" && RADIO_SELECTED_ALLIANCE && nation.clan !== RADIO_SELECTED_ALLIANCE;
           ctx.font = "700 10px Inter, sans-serif";
           ctx.fillStyle = "rgba(2, 6, 23, 0.92)";
@@ -3375,6 +3507,23 @@
           ctx.fillStyle = dim ? "rgba(148,163,184,0.32)" : "#f8fafc";
           ctx.fillText(nation.name, lx, ly + 3);
         });
+
+        // Aviso discreto se estiver em modo XY aproximado porque /api/map falhou
+        if (hasLiveXY && staticMapErr) {
+          const bx = 12, by = 12, bw = 278, bh = 26;
+          ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+          ctx.strokeStyle = "rgba(251, 191, 36, 0.6)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, 6) : ctx.rect(bx, by, bw, bh);
+          ctx.fill();
+          ctx.stroke();
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#fde68a";
+          ctx.font = "600 10px Inter, sans-serif";
+          ctx.fillText("⚠️ Modo aproximado (XY Bytro) • Clique p/ recarregar", bx + 8, by + 16);
+          RADIO_MAP_STATE.retryBtnRect = { x: bx, y: by, w: bw, h: bh };
+        }
 
         updateRadioMapLegend();
         return;
@@ -3410,9 +3559,9 @@
       });
 
       let viewBounds = { minLon: -165, maxLon: 175, minLat: -52, maxLat: 74 };
-      if (/balc[aã]s|3x3|10974416/i.test(scenario) || nations.length <= 14) {
+      if (/balc[aã]s|3x3|10974416/i.test(scenario) || LIVE_INTEL.gameId === 10974416) {
         viewBounds = { minLon: 4, maxLon: 48, minLat: 33, maxLat: 56 };
-      } else if (/31|grande guerra/i.test(scenario) || nations.length <= 20) {
+      } else if (/31|grande guerra/i.test(scenario)) {
         viewBounds = { minLon: -105, maxLon: 58, minLat: 20, maxLat: 68 };
       }
 
@@ -3608,6 +3757,7 @@
         }
       }
 
+      if (LIVE_INTEL.mapID) ensureStaticMapLoaded(LIVE_INTEL.mapID);
       renderIntelPanel();
       if (currentStation === "radio") drawRadioMap();
       if (matched > 0) {
@@ -3637,8 +3787,8 @@
     }
 
     function copyGameExtractorScript() {
-      // Extrator universal (qualquer mapa do Supremacy 1914): lê polígonos oficiais (l.b/borders), coordenadas (x,y), recursos, moral, espiões, clãs, coligações, economia e KDA!
-      const script = `(()=>{const g=window.hup?.gameState;if(!g){alert('Abra uma partida do Supremacy 1914 primeiro!');return;}const ps=Object.values(g.getPlayerState?.()?.players||g.states?.[1]?.players||{});const locs=Object.values(g.getMapState?.()?.map?.locations||g.states?.[3]?.map?.locations?.[1]||[]);const teams=Object.values(g.states?.[2]?.teams||{});const resNames=['grain','fish','iron','lumber','coal','oil','gas'];const teamById={};teams.forEach(t=>{if(t&&t.teamID!=null)teamById[t.teamID]=t.name||'Coligação';});const pById={};ps.forEach(p=>{if(p&&p.playerID!=null)pById[p.playerID]=p;});const prov={},mSum={},spies=[],provinces=[];locs.forEach(l=>{if(!l||typeof l!=='object')return;const o=l.o??l.ownerID;const p=pById[o]||{};const m=typeof l.m==='number'?Math.round(l.m):75;if(o>0){prov[o]=(prov[o]||0)+1;mSum[o]=(mSum[o]||0)+m;}const lSpies=[];if(Array.isArray(l.spies)&&l.spies.length){l.spies.forEach(s=>{const sp={province:l.n||l.name||('Prov #'+l.id),ownerName:p.nationName||'',mission:s.mission||s.type||'Espionagem',count:1};spies.push(sp);lSpies.push(sp);});}const x=l.p?.x??l.x??0,y=l.p?.y??l.y??0;const rawB=l.b?.[1]||l.b||l.borders;const poly=Array.isArray(rawB)?rawB.map(pt=>Array.isArray(pt)?[pt[0],pt[1]]:[pt.x,pt.y]).filter(pt=>pt[0]!=null&&pt[1]!=null):undefined;if(x||y||poly){provinces.push({id:l.id,name:l.n||l.name||('Prov #'+l.id),x,y,poly,ownerID:o||0,ownerName:p.nationName||'Neutro',playerName:p.userName||(p.computerPlayer?'IA':'Inativo'),clan:p.allianceName||p.clanName||p.allianceTag||'Sem Clã',coalition:teamById[p.teamID]||'Sem Coligação',morale:m,resource:resNames[(l.r??l.resourceType??0)%7]||'grain',doubleResource:Boolean(l.rp>1||l.doubleResource),spies:lSpies});}});const nations=ps.filter(p=>p&&p.nationName).map(p=>{const id=p.playerID,pr=prov[id]||p.provinces||0,am=pr&&mSum[id]?Math.round(mSum[id]/pr):(p.averageMorale??75),cl=p.allianceName||p.clanName||p.allianceTag||'Sem Clã',k=Number(p.kills||0),d=Number(p.deaths||0),kda=Number((k/Math.max(1,d)).toFixed(2)),army=Number(p.armyStrength||pr*25),econ=Number(p.economicScore||Math.round(pr*am*1.5));return{playerID:id,name:p.nationName,playerName:p.userName||(p.computerPlayer?'IA':'Inativo'),clan:cl,coalition:teamById[p.teamID]||'Sem Coligação',type:(p.userName&&!p.computerPlayer&&!p.defeated)?'Jogável':'IA',provinces:pr,score:Number(p.vps||p.points||pr*12),econScore:econ,army,kills:k,deaths:d,kda,threat:Math.round(army*0.55+kda*75+pr*8),avgMorale:am,teamID:p.teamID??null};});const nMap={};nations.forEach(n=>nMap[n.playerID]=n);provinces.forEach(pr=>{const n=nMap[pr.ownerID];if(n){pr.army=n.army;pr.econScore=n.econScore;pr.kills=n.kills;pr.deaths=n.deaths;pr.kda=n.kda;pr.threat=n.threat;}});const out={ok:true,gameId:Number(g.gameID||g.states?.[12]?.gameID||0),day:g.states?.[12]?.dayOfGame??null,nations,provinces,spies};const txt=JSON.stringify(out);if(typeof copy==='function')copy(txt);else navigator.clipboard?.writeText(txt);console.log('COPIADO! Cole no Bunker 3D -> Rádio Militar',out);})();`;
+      // Extrator universal (padrão Manolo/Bytro): extrai mapID, decodifica Base64 l.b (uint16 BE) sem corromper strings, usa loc.c, ignora SeaProvince e observador (playerID<=0)!
+      const script = `(()=>{const g=window.hup?.gameState;if(!g){alert('Abra uma partida do Supremacy 1914 primeiro!');return;}const getList=v=>{if(!v)return[];if(Array.isArray(v))return v.length===2&&typeof v[0]==='string'&&Array.isArray(v[1])?v[1]:v;return typeof v==='object'?Object.values(v):[];};const decB64=b=>{if(!b||typeof b!=='string')return undefined;try{const s=atob(b),pts=[];for(let i=0;i+3<s.length;i+=4){pts.push([(s.charCodeAt(i)<<8)|s.charCodeAt(i+1),(s.charCodeAt(i+2)<<8)|s.charCodeAt(i+3)]);}return pts.length>=3?pts:undefined;}catch{return undefined;}};const getPoly=l=>{const raw=l?.b??l?.borders;if(!raw)return undefined;if(typeof raw==='string')return decB64(raw);if(Array.isArray(raw)){let arr=raw;if(raw.length===2&&typeof raw[0]==='string'){if(typeof raw[1]==='string')return decB64(raw[1]);if(Array.isArray(raw[1]))arr=raw[1];}const pts=arr.map(pt=>Array.isArray(pt)?[pt[0],pt[1]]:[pt?.x,pt?.y]).filter(pt=>pt[0]!=null&&pt[1]!=null);return pts.length>=3?pts:undefined;}return undefined;};const mapObj=g.getMapState?.()?.map||g.states?.[3]?.map||{};const mapID=mapObj.mapID??g.states?.[3]?.mapID??g.states?.[12]?.mapID??null;const ps=Object.values(g.getPlayerState?.()?.players||g.states?.[1]?.players||{});const locs=getList(mapObj.locations??g.states?.[3]?.locations);const teams=Object.values(g.states?.[2]?.teams||{});const resNames=['grain','fish','iron','lumber','coal','oil','gas'];const teamById={};teams.forEach(t=>{if(t&&t.teamID!=null)teamById[t.teamID]=t.name||'Coligação';});const pById={};ps.forEach(p=>{if(p&&Number(p.playerID)>0)pById[Number(p.playerID)]=p;});const prov={},mSum={},spies=[],provinces=[];locs.forEach(l=>{if(!l||typeof l!=='object')return;const cls=String(l['@c']||'');if(/sea/i.test(cls)||cls==='sp')return;const o=Number(l.o??l.ownerID??0);const p=pById[o]||{};const m=typeof l.m==='number'?Math.round(l.m):75;if(o>0){prov[o]=(prov[o]||0)+1;mSum[o]=(mSum[o]||0)+m;}const lSpies=[];if(Array.isArray(l.spies)&&l.spies.length){l.spies.forEach(s=>{const sp={province:l.n||l.name||('Prov #'+l.id),ownerName:p.nationName||'',mission:s.mission||s.type||'Espionagem',count:1};spies.push(sp);lSpies.push(sp);});}const x=l.c?.x??l.p?.x??l.x??0,y=l.c?.y??l.p?.y??l.y??0;const poly=getPoly(l);if(x||y||poly||o>0){provinces.push({id:l.id,name:l.n||l.name||('Prov #'+l.id),x,y,poly,ownerID:o,ownerName:p.nationName||'Neutro',playerName:p.userName||(p.computerPlayer?'IA':'Inativo'),clan:p.allianceName||p.clanName||p.allianceTag||'Sem Clã',coalition:teamById[p.teamID]||'Sem Coligação',morale:m,resource:resNames[(l.r??l.resourceType??0)%7]||'grain',doubleResource:Boolean(l.rp>1||l.doubleResource),spies:lSpies});}});const nations=ps.filter(p=>p&&p.nationName&&Number(p.playerID)>0).map(p=>{const id=Number(p.playerID),pr=prov[id]||p.provinces||0,am=pr&&mSum[id]?Math.round(mSum[id]/pr):Math.round(p.averageNationalMorale??p.averageMorale??75),cl=p.allianceName||p.clanName||p.allianceTag||'Sem Clã',k=Number(p.kills||0),d=Number(p.deaths||0),kda=Number((k/Math.max(1,d)).toFixed(2)),army=Number(p.armyStrength||pr*25),econ=Number(p.economicScore||Math.round(pr*am*1.5));return{playerID:id,name:p.nationName,playerName:p.userName||(p.computerPlayer?'IA':'Inativo'),clan:cl,coalition:teamById[p.teamID]||'Sem Coligação',type:(p.userName&&!p.computerPlayer&&!p.defeated)?'Jogável':'IA',provinces:pr,score:Number(p.vps||p.points||pr*12),econScore:econ,army,kills:k,deaths:d,kda,threat:Math.round(army*0.55+kda*75+pr*8),avgMorale:am,teamID:p.teamID??null,labelX:p.nationLabelCoord?.x??null,labelY:p.nationLabelCoord?.y??null};});const nMap={};nations.forEach(n=>nMap[n.playerID]=n);provinces.forEach(pr=>{const n=nMap[pr.ownerID];if(n){pr.army=n.army;pr.econScore=n.econScore;pr.kills=n.kills;pr.deaths=n.deaths;pr.kda=n.kda;pr.threat=n.threat;}});const out={ok:true,gameId:Number(g.gameID||g.states?.[12]?.gameID||0),mapID:mapID!=null?String(mapID):null,day:g.states?.[12]?.dayOfGame??null,nations,provinces,spies};const txt=JSON.stringify(out);if(typeof copy==='function')copy(txt);else navigator.clipboard?.writeText(txt);console.log('COPIADO! mapID:',out.mapID,'países:',nations.length,'províncias:',provinces.length,'c/ polígono:',provinces.filter(p=>p.poly).length);})();`;
       navigator.clipboard?.writeText(script).then(() => {
         const fb = document.getElementById("copy-script-feedback");
         if (fb) {

@@ -122,6 +122,82 @@ async function queryBytroState(gameId, stateType, options = {}) {
   throw new Error('Excedido o limite de redirecionamentos de servidor da Bytro.');
 }
 
+const staticMapCache = new Map();
+
+function extractBytroList(val) {
+  if (!val) return [];
+  if (Array.isArray(val)) {
+    if (val.length === 2 && typeof val[0] === 'string' && Array.isArray(val[1])) {
+      return val[1];
+    }
+    return val;
+  }
+  if (typeof val === 'object') return Object.values(val);
+  return [];
+}
+
+function decodeBytroBorderB64(b64) {
+  if (!b64 || typeof b64 !== 'string') return [];
+  try {
+    const buf = Buffer.from(b64, 'base64');
+    const pts = [];
+    for (let i = 0; i + 3 < buf.length; i += 4) {
+      pts.push([buf.readUInt16BE(i), buf.readUInt16BE(i + 2)]);
+    }
+    return pts;
+  } catch {
+    return [];
+  }
+}
+
+function decodeBytroConnectionsB64(b64, landProvinceIds) {
+  if (!b64 || typeof b64 !== 'string') return [];
+  try {
+    const buf = Buffer.from(b64, 'base64');
+    const segs = [];
+    const seen = new Set();
+    for (let i = 0; i + 19 < buf.length; i += 20) {
+      const provId = buf.readUInt32BE(i);
+      if (landProvinceIds && !landProvinceIds.has(provId)) continue;
+      const x1 = Math.round(buf.readUInt32BE(i + 4) / 100);
+      const y1 = Math.round(buf.readUInt32BE(i + 8) / 100);
+      const x2 = Math.round(buf.readUInt32BE(i + 12) / 100);
+      const y2 = Math.round(buf.readUInt32BE(i + 16) / 100);
+      const key = x1 < x2 || (x1 === x2 && y1 <= y2) ? `${x1},${y1}|${x2},${y2}` : `${x2},${y2}|${x1},${y1}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      segs.push([x1, y1, x2, y2]);
+    }
+    return segs;
+  } catch {
+    return [];
+  }
+}
+
+function extractBytroPoly(loc) {
+  const raw = loc?.b ?? loc?.borders;
+  if (!raw) return undefined;
+  if (typeof raw === 'string') {
+    const pts = decodeBytroBorderB64(raw);
+    return pts.length >= 3 ? pts : undefined;
+  }
+  if (Array.isArray(raw)) {
+    let arr = raw;
+    if (raw.length === 2 && typeof raw[0] === 'string') {
+      if (typeof raw[1] === 'string') {
+        const pts = decodeBytroBorderB64(raw[1]);
+        return pts.length >= 3 ? pts : undefined;
+      }
+      if (Array.isArray(raw[1])) arr = raw[1];
+    }
+    const pts = arr
+      .map((pt) => (Array.isArray(pt) ? [pt[0], pt[1]] : [pt?.x, pt?.y]))
+      .filter((pt) => pt[0] != null && pt[1] != null);
+    return pts.length >= 3 ? pts : undefined;
+  }
+  return undefined;
+}
+
 /**
  * Normaliza os blocos da Bytro (stateType 1, 2, 3, 12) para o formato do Bunker 3D.
  */
@@ -129,34 +205,51 @@ function normalizeMatchData(gameId, host, states) {
   const gameInfo = states.game || {};
   const playersMap = states.players?.players || states.players || {};
   const teamsMap = states.coalitions?.teams || {};
-  const locations =
-    states.map?.map?.locations?.[1] ||
-    states.map?.locations?.[1] ||
-    states.map?.locations ||
-    [];
+  const mapState = states.map || {};
+  const locations = extractBytroList(mapState?.map?.locations ?? mapState?.locations);
+  const resNames = ['grain', 'fish', 'iron', 'lumber', 'coal', 'oil', 'gas'];
 
   // Conta províncias por playerID (owner -> o)
   const provinceCountByOwner = new Map();
+  const moraleSumByOwner = new Map();
+  const rawProvinces = [];
   let totalProvinces = 0;
-  if (Array.isArray(locations)) {
-    for (const loc of locations) {
-      if (!loc || typeof loc !== 'object') continue;
-      const owner = loc.o ?? loc.ownerID;
-      if (owner != null && owner > 0) {
-        provinceCountByOwner.set(owner, (provinceCountByOwner.get(owner) || 0) + 1);
-        totalProvinces++;
-      }
+  for (const loc of locations) {
+    if (!loc || typeof loc !== 'object') continue;
+    const cls = String(loc['@c'] || '');
+    if (/sea/i.test(cls) || cls === 'sp') continue;
+    const owner = loc.o ?? loc.ownerID;
+    const morale = typeof loc.m === 'number' ? Math.round(loc.m) : 70;
+    if (owner != null && owner > 0) {
+      provinceCountByOwner.set(owner, (provinceCountByOwner.get(owner) || 0) + 1);
+      moraleSumByOwner.set(owner, (moraleSumByOwner.get(owner) || 0) + morale);
+      totalProvinces++;
     }
+    rawProvinces.push({
+      id: loc.id ?? null,
+      name: loc.n || loc.name || `Província #${loc.id ?? '?'}`,
+      ownerID: owner ?? 0,
+      x: loc.c?.x ?? loc.p?.x ?? loc.x ?? null,
+      y: loc.c?.y ?? loc.p?.y ?? loc.y ?? null,
+      poly: extractBytroPoly(loc),
+      morale,
+      resource: resNames[(loc.r ?? loc.resourceType ?? 0) % 7] || 'grain',
+      doubleResource: Boolean(loc.rp > 1 || loc.doubleResource),
+      spies: [],
+    });
   }
 
-  // Extrai lista de nações/jogadores
+  // Extrai lista de nações/jogadores (exclui observador playerID <= 0)
   const nations = [];
+  const nationById = new Map();
   for (const [key, p] of Object.entries(playersMap)) {
     if (!p || typeof p !== 'object' || !p.nationName) continue;
     const pid = Number(p.playerID ?? key);
+    if (!Number.isFinite(pid) || pid <= 0) continue;
     const provs = provinceCountByOwner.get(pid) ?? p.provinces ?? 0;
+    const avgMorale = provs > 0 && moraleSumByOwner.has(pid) ? Math.round(moraleSumByOwner.get(pid) / provs) : Math.round(p.averageNationalMorale ?? p.averageMorale ?? 70);
     const isHuman = Boolean(p.userName && !p.computerPlayer && !p.defeated);
-    nations.push({
+    const nObj = {
       playerID: pid,
       name: p.nationName,
       playerName: p.userName || (p.computerPlayer ? 'IA' : 'Inativo'),
@@ -164,9 +257,18 @@ function normalizeMatchData(gameId, host, states) {
       defeated: Boolean(p.defeated),
       provinces: provs,
       pct: totalProvinces > 0 ? Number(((provs / totalProvinces) * 100).toFixed(2)) : 0,
+      avgMorale,
       teamID: p.teamID ?? null,
-    });
+      labelX: p.nationLabelCoord?.x ?? null,
+      labelY: p.nationLabelCoord?.y ?? null,
+    };
+    nations.push(nObj);
+    nationById.set(pid, nObj);
   }
+
+  const provinces = rawProvinces
+    .filter((p) => p.ownerID > 0 || p.x != null || p.poly)
+    .map((p) => ({ ...p, ownerName: nationById.get(p.ownerID)?.name || 'Neutro' }));
 
   // Extrai coalizões
   const coalitions = [];
@@ -180,9 +282,12 @@ function normalizeMatchData(gameId, host, states) {
     });
   }
 
+  const mapID = mapState?.map?.mapID ?? mapState?.mapID ?? gameInfo?.mapID ?? null;
+
   return {
     ok: true,
     gameId: Number(gameId),
+    mapID: mapID != null ? String(mapID) : null,
     shardHost: host,
     fetchedAt: new Date().toISOString(),
     day: gameInfo.dayOfGame ?? gameInfo.day ?? null,
@@ -190,6 +295,7 @@ function normalizeMatchData(gameId, host, states) {
     timeScale: gameInfo.timeScale ?? null,
     totalProvinces,
     nations: nations.sort((a, b) => b.provinces - a.provinces),
+    provinces,
     coalitions,
   };
 }
@@ -219,15 +325,79 @@ const server = http.createServer(async (req, res) => {
 
   // Serve o arquivo HTML do Bunker 3D localmente
   if (pathname === '/' || pathname === '/index.html') {
-    const htmlPath = path.resolve(__dirname, '..', 'supremacy_1914_war_room_3d.html');
+    const htmlPath = path.resolve(__dirname, '..', 'public', 'index.html');
     if (fs.existsSync(htmlPath)) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return fs.createReadStream(htmlPath).pipe(res);
     }
     return sendJson(res, 200, {
       service: 'Bytro Supremacy 1914 Proxy',
-      usage: 'GET /api/game/<gameId> ou GET /api/raw/<gameId>/<stateType>',
+      usage: 'GET /api/game/<gameId>, GET /api/map/<mapId> ou GET /api/raw/<gameId>/<stateType>',
     });
+  }
+
+  // Endpoint de mapa estático oficial da Bytro: GET /api/map/:mapId
+  const matchMap = pathname.match(/^\/api\/map\/([a-zA-Z0-9_-]+)$/);
+  if (matchMap) {
+    const safeId = matchMap[1];
+    if (staticMapCache.has(safeId)) {
+      return sendJson(res, 200, staticMapCache.get(safeId));
+    }
+    const staticUrls = [
+      `https://static1.bytro.com/fileadmin/mapjson/live/${safeId}.json`,
+      `https://static1.bytro.com/fileadmin/mapjson/live/map_${safeId}.json`,
+      `https://www.supremacy1914.com/fileadmin/mapjson/live/${safeId}.json`,
+    ];
+    let rawMap = null;
+    let lastStatus = 404;
+    for (const u of staticUrls) {
+      try {
+        const r = await fetch(u, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) Chrome/126.0.0.0 Safari/537.36' },
+        });
+        lastStatus = r.status;
+        if (r.ok) {
+          rawMap = await r.json();
+          break;
+        }
+      } catch {}
+    }
+    if (!rawMap) {
+      return sendJson(res, 502, {
+        ok: false,
+        mapID: safeId,
+        error: `Mapa estático ${safeId} não encontrado na CDN da Bytro (HTTP ${lastStatus}).`,
+      });
+    }
+    const locs = extractBytroList(rawMap?.locations);
+    const provinces = [];
+    const landProvinceIds = new Set();
+    for (const loc of locs) {
+      if (!loc || typeof loc !== 'object') continue;
+      const cls = String(loc['@c'] || '');
+      if (/sea/i.test(cls) || cls === 'sp') continue;
+      const poly = extractBytroPoly(loc);
+      if (!poly || poly.length < 3) continue;
+      landProvinceIds.add(Number(loc.id));
+      provinces.push({
+        id: loc.id,
+        name: loc.n || `Província #${loc.id}`,
+        cx: loc.c?.x ?? loc.p?.x ?? poly[0][0],
+        cy: loc.c?.y ?? loc.p?.y ?? poly[0][1],
+        poly,
+      });
+    }
+    const payload = {
+      ok: true,
+      mapID: safeId,
+      width: rawMap.width || null,
+      height: rawMap.height || null,
+      provinceCount: provinces.length,
+      provinces,
+      connections: decodeBytroConnectionsB64(rawMap?.connections, landProvinceIds),
+    };
+    staticMapCache.set(safeId, payload);
+    return sendJson(res, 200, payload);
   }
 
   // Endpoint principal: GET /api/game/:gameId

@@ -111,6 +111,100 @@ async function queryBytro(gameId, stateType, env, opts = {}) {
   );
 }
 
+function extractBytroList(val) {
+  if (!val) return [];
+  if (Array.isArray(val)) {
+    // Formato Jackson/Bytro: ["java.util.ArrayList", [...]] ou ["java.util.HashSet", [...]]
+    if (val.length === 2 && typeof val[0] === 'string' && Array.isArray(val[1])) {
+      return val[1];
+    }
+    return val;
+  }
+  if (typeof val === 'object') {
+    return Object.values(val);
+  }
+  return [];
+}
+
+/**
+ * Decodifica o campo Base64 `b` (borders_base_64) oficial da Bytro:
+ * pares de inteiros uint16 big-endian (x, y) — 4 bytes por vértice.
+ */
+function decodeBytroBorderB64(b64) {
+  if (!b64 || typeof b64 !== 'string') return [];
+  try {
+    const bin = atob(b64);
+    const len = bin.length;
+    const pts = [];
+    for (let i = 0; i + 3 < len; i += 4) {
+      const x = (bin.charCodeAt(i) << 8) | bin.charCodeAt(i + 1);
+      const y = (bin.charCodeAt(i + 2) << 8) | bin.charCodeAt(i + 3);
+      pts.push([x, y]);
+    }
+    return pts;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Decodifica o campo Base64 `connections` oficial da Bytro:
+ * 20 bytes por segmento (5x uint32 big-endian: provinceId, p1x*100, p1y*100, p2x*100, p2y*100).
+ */
+function decodeBytroConnectionsB64(b64, landProvinceIds) {
+  if (!b64 || typeof b64 !== 'string') return [];
+  try {
+    const bin = atob(b64);
+    const len = bin.length;
+    const readU32 = (off) =>
+      (((bin.charCodeAt(off) << 24) >>> 0) +
+        ((bin.charCodeAt(off + 1) << 16) >>> 0) +
+        ((bin.charCodeAt(off + 2) << 8) >>> 0) +
+        bin.charCodeAt(off + 3)) >>> 0;
+    const segs = [];
+    const seen = new Set();
+    for (let i = 0; i + 19 < len; i += 20) {
+      const provId = readU32(i);
+      if (landProvinceIds && !landProvinceIds.has(provId)) continue;
+      const x1 = Math.round(readU32(i + 4) / 100);
+      const y1 = Math.round(readU32(i + 8) / 100);
+      const x2 = Math.round(readU32(i + 12) / 100);
+      const y2 = Math.round(readU32(i + 16) / 100);
+      const key = x1 < x2 || (x1 === x2 && y1 <= y2) ? `${x1},${y1}|${x2},${y2}` : `${x2},${y2}|${x1},${y1}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      segs.push([x1, y1, x2, y2]);
+    }
+    return segs;
+  } catch {
+    return [];
+  }
+}
+
+function extractBytroPoly(loc) {
+  const raw = loc?.b ?? loc?.borders;
+  if (!raw) return undefined;
+  if (typeof raw === 'string') {
+    const pts = decodeBytroBorderB64(raw);
+    return pts.length >= 3 ? pts : undefined;
+  }
+  if (Array.isArray(raw)) {
+    let arr = raw;
+    if (raw.length === 2 && typeof raw[0] === 'string') {
+      if (typeof raw[1] === 'string') {
+        const pts = decodeBytroBorderB64(raw[1]);
+        return pts.length >= 3 ? pts : undefined;
+      }
+      if (Array.isArray(raw[1])) arr = raw[1];
+    }
+    const pts = arr
+      .map((pt) => (Array.isArray(pt) ? [pt[0], pt[1]] : [pt?.x, pt?.y]))
+      .filter((pt) => pt[0] != null && pt[1] != null);
+    return pts.length >= 3 ? pts : undefined;
+  }
+  return undefined;
+}
+
 /**
  * Normaliza o estado completo da Bytro para o painel de inteligência (estilo Manolo).
  */
@@ -124,13 +218,9 @@ function normalizeFullState(gameId, host, raw) {
 
   const teamsMap = rankingState?.teams || {};
   const rankingEntries = rankingState?.ranking?.ranking || rankingState?.ranking || {};
-  const locations =
-    mapState?.map?.locations?.[1] ||
-    mapState?.locations?.[1] ||
-    mapState?.locations ||
-    [];
+  const locations = extractBytroList(mapState?.map?.locations ?? mapState?.locations);
 
-  // Agrupa províncias, moral média, coordenadas reais (x,y), polígonos e espiões por província
+  // Agrupa províncias, moral média, coordenadas reais (loc.c), polígonos (loc.b) e espiões por província
   const provByOwner = new Map();
   const moraleSumByOwner = new Map();
   const provinceList = [];
@@ -138,66 +228,62 @@ function normalizeFullState(gameId, host, raw) {
   const resNames = ['grain', 'fish', 'iron', 'lumber', 'coal', 'oil', 'gas'];
   let totalProvinces = 0;
 
-  if (Array.isArray(locations)) {
-    for (const loc of locations) {
-      if (!loc || typeof loc !== 'object') continue;
-      const owner = loc.o ?? loc.ownerID;
-      const morale = typeof loc.m === 'number' ? Math.round(loc.m) : typeof loc.morale === 'number' ? Math.round(loc.morale) : 70;
-      const provName = loc.n || loc.name || `Província #${loc.id ?? '?'}`;
-      const px = loc.p?.x ?? loc.x ?? null;
-      const py = loc.p?.y ?? loc.y ?? null;
-      const rawB = loc.b?.[1] || loc.b || loc.borders;
-      const poly = Array.isArray(rawB)
-        ? rawB.map((pt) => (Array.isArray(pt) ? [pt[0], pt[1]] : [pt?.x, pt?.y])).filter((pt) => pt[0] != null && pt[1] != null)
-        : undefined;
+  for (const loc of locations) {
+    if (!loc || typeof loc !== 'object') continue;
+    const cls = String(loc['@c'] || '');
+    if (/sea/i.test(cls) || cls === 'sp') continue;
 
-      if (owner != null && owner > 0) {
-        provByOwner.set(owner, (provByOwner.get(owner) || 0) + 1);
-        moraleSumByOwner.set(owner, (moraleSumByOwner.get(owner) || 0) + morale);
-        totalProvinces++;
-      }
+    const owner = loc.o ?? loc.ownerID;
+    const morale = typeof loc.m === 'number' ? Math.round(loc.m) : typeof loc.morale === 'number' ? Math.round(loc.morale) : 70;
+    const provName = loc.n || loc.name || `Província #${loc.id ?? '?'}`;
+    const px = loc.c?.x ?? loc.p?.x ?? loc.x ?? null;
+    const py = loc.c?.y ?? loc.p?.y ?? loc.y ?? null;
+    const poly = extractBytroPoly(loc);
 
-      const locSpies = [];
-      if (Array.isArray(loc.spies) && loc.spies.length > 0) {
-        for (const s of loc.spies) {
-          const sp = {
-            province: provName,
-            ownerID: owner ?? 0,
-            mission: s.mission || s.type || 'Inteligência',
-            count: s.count || 1,
-          };
-          spies.push(sp);
-          locSpies.push(sp);
-        }
-      }
-
-      provinceList.push({
-        id: loc.id ?? null,
-        name: provName,
-        ownerID: owner ?? 0,
-        x: px,
-        y: py,
-        poly: poly && poly.length >= 3 ? poly : undefined,
-        morale,
-        resource: resNames[(loc.r ?? loc.resourceType ?? 0) % 7] || 'grain',
-        doubleResource: Boolean(loc.rp > 1 || loc.doubleResource),
-        spies: locSpies,
-      });
+    if (owner != null && owner > 0) {
+      provByOwner.set(owner, (provByOwner.get(owner) || 0) + 1);
+      moraleSumByOwner.set(owner, (moraleSumByOwner.get(owner) || 0) + morale);
+      totalProvinces++;
     }
+
+    const locSpies = [];
+    if (Array.isArray(loc.spies) && loc.spies.length > 0) {
+      for (const s of loc.spies) {
+        const sp = {
+          province: provName,
+          ownerID: owner ?? 0,
+          mission: s.mission || s.type || 'Inteligência',
+          count: s.count || 1,
+        };
+        spies.push(sp);
+        locSpies.push(sp);
+      }
+    }
+
+    provinceList.push({
+      id: loc.id ?? null,
+      name: provName,
+      ownerID: owner ?? 0,
+      x: px,
+      y: py,
+      poly,
+      morale,
+      resource: resNames[(loc.r ?? loc.resourceType ?? 0) % 7] || 'grain',
+      doubleResource: Boolean(loc.rp > 1 || loc.doubleResource),
+      spies: locSpies,
+    });
   }
 
   // Espiões do bloco de espionagem (quando disponível)
-  const spyListRaw = spyState?.spies || spyState?.agents || [];
-  if (Array.isArray(spyListRaw)) {
-    for (const s of spyListRaw) {
-      if (!s || typeof s !== 'object') continue;
-      spies.push({
-        province: s.provinceName || `Província #${s.locationID ?? s.provinceID ?? '?'}`,
-        ownerID: s.targetPlayerID ?? 0,
-        mission: s.missionName || s.mission || 'Espionagem',
-        count: 1,
-      });
-    }
+  const spyListRaw = extractBytroList(spyState?.spies ?? spyState?.agents);
+  for (const s of spyListRaw) {
+    if (!s || typeof s !== 'object') continue;
+    spies.push({
+      province: s.provinceName || `Província #${s.locationID ?? s.provinceID ?? '?'}`,
+      ownerID: s.targetPlayerID ?? 0,
+      mission: s.missionName || s.mission || 'Espionagem',
+      count: 1,
+    });
   }
 
   const teamNameById = new Map();
@@ -207,7 +293,7 @@ function normalizeFullState(gameId, host, raw) {
     }
   }
 
-  // Nações / Jogadores / Clãs
+  // Nações / Jogadores / Clãs (exclui observador playerID <= 0)
   const clanCount = new Map();
   const nations = [];
   const nationById = new Map();
@@ -215,11 +301,13 @@ function normalizeFullState(gameId, host, raw) {
   for (const [key, p] of Object.entries(playersMap)) {
     if (!p || typeof p !== 'object' || !p.nationName) continue;
     const pid = Number(p.playerID ?? key);
+    if (!Number.isFinite(pid) || pid <= 0) continue;
+
     const provs = provByOwner.get(pid) ?? p.provinces ?? 0;
     const avgMorale =
       provs > 0 && moraleSumByOwner.has(pid)
         ? Math.round(moraleSumByOwner.get(pid) / provs)
-        : p.averageMorale ?? 70;
+        : p.averageNationalMorale ?? p.averageMorale ?? 70;
 
     const isHuman = Boolean(p.userName && !p.computerPlayer && !p.defeated);
     const clanName = p.allianceName || p.clanName || p.allianceTag || null;
@@ -254,8 +342,10 @@ function normalizeFullState(gameId, host, raw) {
       deaths,
       kda,
       threat: Math.round(army + kda * 50),
-      avgMorale,
+      avgMorale: Math.round(avgMorale),
       teamID: p.teamID ?? null,
+      labelX: p.nationLabelCoord?.x ?? null,
+      labelY: p.nationLabelCoord?.y ?? null,
     };
     nations.push(nationObj);
     nationById.set(pid, nationObj);
@@ -291,6 +381,7 @@ function normalizeFullState(gameId, host, raw) {
     mapState?.map?.mapID ??
     mapState?.mapID ??
     gameInfo?.mapID ??
+    raw?.mapID ??
     null;
 
   return {
@@ -310,27 +401,6 @@ function normalizeFullState(gameId, host, raw) {
     provinces: enrichedProvinces,
     spies,
   };
-}
-
-/**
- * Decodifica o campo Base64 `b` (borders_base_64) oficial da Bytro:
- * pares de inteiros uint16 big-endian (x, y) — 4 bytes por vértice.
- */
-function decodeBytroBorderB64(b64) {
-  if (!b64 || typeof b64 !== 'string') return [];
-  try {
-    const bin = atob(b64);
-    const len = bin.length;
-    const pts = [];
-    for (let i = 0; i + 3 < len; i += 4) {
-      const x = (bin.charCodeAt(i) << 8) | bin.charCodeAt(i + 1);
-      const y = (bin.charCodeAt(i + 2) << 8) | bin.charCodeAt(i + 3);
-      pts.push([x, y]);
-    }
-    return pts;
-  } catch {
-    return [];
-  }
 }
 
 async function handleStaticMapApi(request, mapId, url) {
@@ -355,6 +425,7 @@ async function handleStaticMapApi(request, mapId, url) {
   const staticUrls = [
     `https://static1.bytro.com/fileadmin/mapjson/live/${safeId}.json`,
     `https://static1.bytro.com/fileadmin/mapjson/live/map_${safeId}.json`,
+    `https://www.supremacy1914.com/fileadmin/mapjson/live/${safeId}.json`,
   ];
 
   let rawMap = null;
@@ -382,17 +453,19 @@ async function handleStaticMapApi(request, mapId, url) {
     );
   }
 
-  const locs = rawMap?.locations?.[1] || rawMap?.locations || [];
+  const locs = extractBytroList(rawMap?.locations);
   const provinces = [];
+  const landProvinceIds = new Set();
   for (const loc of locs) {
     if (!loc || typeof loc !== 'object') continue;
-    // Ignora províncias marítimas (SeaProvince não tem nome de terra ou tem @c SeaProvince)
+    // Ignora províncias marítimas (UltSeaProvince / sp)
     const cls = String(loc['@c'] || '');
-    if (/sea/i.test(cls)) continue;
-    const poly = decodeBytroBorderB64(loc.b);
-    if (poly.length < 3) continue;
+    if (/sea/i.test(cls) || cls === 'sp') continue;
+    const poly = extractBytroPoly(loc);
+    if (!poly || poly.length < 3) continue;
     const cx = loc.c?.x ?? loc.p?.x ?? poly[0][0];
     const cy = loc.c?.y ?? loc.p?.y ?? poly[0][1];
+    landProvinceIds.add(Number(loc.id));
     provinces.push({
       id: loc.id,
       name: loc.n || `Província #${loc.id}`,
@@ -402,6 +475,8 @@ async function handleStaticMapApi(request, mapId, url) {
     });
   }
 
+  const connections = decodeBytroConnectionsB64(rawMap?.connections, landProvinceIds);
+
   const payload = {
     ok: true,
     mapID: safeId,
@@ -409,6 +484,7 @@ async function handleStaticMapApi(request, mapId, url) {
     height: rawMap.height || null,
     provinceCount: provinces.length,
     provinces,
+    connections,
   };
 
   const response = new Response(JSON.stringify(payload), {
