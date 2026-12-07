@@ -583,44 +583,86 @@
     </div>
   </div>
 
-  <!-- MODAL DE SINCRONIZAÇÃO POR ID DA PARTIDA (ESTILO MANOLO BOT) -->
+  <!-- MODAL DE SINCRONIZAÇÃO DA PARTIDA (1-CLIQUE DO JOGO + PROXY CLOUDFLARE) -->
   <div id="sync-modal" onclick="if(event.target===this) closeSyncModal()" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/82">
-    <div class="surface-1 border border-emerald-400/30 rounded-3xl max-w-xl w-full max-h-[86vh] overflow-hidden flex flex-col shadow-2xl">
+    <div class="surface-1 border border-emerald-400/30 rounded-3xl max-w-2xl w-full max-h-[88vh] overflow-hidden flex flex-col shadow-2xl">
       <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
         <div>
-          <div class="text-[10px] font-mono uppercase tracking-widest text-emerald-300">Rádio de Inteligência • API Bytro</div>
-          <h3 class="font-cinzel text-lg sm:text-xl font-bold text-white">Sincronizar Partida por ID</h3>
+          <div class="text-[10px] font-mono uppercase tracking-widest text-emerald-300">Rádio de Inteligência • Estilo Manolo</div>
+          <h3 class="font-cinzel text-lg sm:text-xl font-bold text-white">Sincronizar Dados da Partida</h3>
         </div>
         <button onclick="closeSyncModal()" class="btn-fluid w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 text-slate-300 text-sm font-bold">✕</button>
       </div>
-      <div class="p-5 overflow-y-auto space-y-4 text-xs sm:text-sm text-slate-300">
-        <p class="text-slate-400 leading-relaxed">
-          Conecta ao proxy local (<code class="text-emerald-300 font-mono text-[11px]">bytro-proxy/server.mjs</code>) ou a um Cloudflare Worker para puxar dados públicos da partida (dia atual, províncias, jogadores ativos/IA e coalizões) usando apenas o <strong>ID do mapa</strong>.
-        </p>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label for="sync-game-id" class="block text-[11px] font-mono uppercase text-slate-400 mb-1">ID da Partida</label>
-            <input id="sync-game-id" type="text" value="10974416" placeholder="Ex: 10974416" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white font-mono text-xs focus:outline-none focus:border-emerald-400" />
-          </div>
-          <div>
-            <label for="sync-bytro-host" class="block text-[11px] font-mono uppercase text-slate-400 mb-1">Servidor Bytro (opcional)</label>
-            <input id="sync-bytro-host" type="text" value="" placeholder="Ex: xgs123.c.bytro.com" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white font-mono text-xs focus:outline-none focus:border-emerald-400" />
-          </div>
-        </div>
-        <div>
-          <label for="sync-proxy-url" class="block text-[11px] font-mono uppercase text-slate-400 mb-1">URL do Proxy</label>
-          <input id="sync-proxy-url" type="text" value="http://localhost:3000/api/game" placeholder="https://seu-worker.workers.dev/api/game" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white font-mono text-xs focus:outline-none focus:border-emerald-400" />
-        </div>
-        <div class="flex items-center gap-2">
-          <button id="btn-run-sync" onclick="syncMatchById()" class="btn-fluid px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-void font-bold text-xs flex items-center gap-1.5">
-            <span>📡</span><span>Consultar Partida</span>
-          </button>
-          <span id="sync-status" class="text-[11px] font-mono text-slate-400">Pronto para consulta.</span>
-        </div>
-        <div id="sync-result-box" class="hidden rounded-2xl bg-black/35 border border-white/10 p-3.5 space-y-2 text-xs"></div>
+
+      <!-- Abas do Modal -->
+      <div class="px-5 pt-3 pb-2 flex items-center gap-2 border-b border-white/5">
+        <button onclick="setSyncTab('direct')" id="sync-tab-direct" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/25 text-emerald-200">
+          ⚡ 1-Clique do Jogo (Mais Simples • 0 Cota Cloudflare)
+        </button>
+        <button onclick="setSyncTab('proxy')" id="sync-tab-proxy" class="px-3.5 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white">
+          🌐 Proxy por ID (Cache 10 min)
+        </button>
       </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-xs sm:text-sm text-slate-300">
+        <!-- ABA 1: IMPORTAÇÃO 1-CLIQUE DIRETO DO JOGO -->
+        <div id="sync-pane-direct" class="space-y-3">
+          <div class="rounded-2xl bg-emerald-950/35 border border-emerald-500/25 p-3.5 space-y-2 text-xs">
+            <div class="font-semibold text-emerald-300">Por que este modo é mais simples e completo?</div>
+            <ul class="list-disc pl-4 space-y-1 text-slate-300">
+              <li><strong>Zero erro 1016 e zero limite do Cloudflare</strong> (não gasta requisições do servidor).</li>
+              <li>Puxa direto da sua partida aberta: <strong>Top 10, Pontuação Econômica, Moral do Mapa, Clãs, Coligações e Espiões nas Províncias</strong> (que a API pública oculta!).</li>
+            </ul>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="copyGameExtractorScript()" class="btn-fluid px-4 py-2 rounded-xl bg-gradient-to-r from-brass-500 to-brass-400 text-void font-bold text-xs flex items-center gap-1.5">
+              <span>📋</span><span>1. Copiar Script Extrator</span>
+            </button>
+            <span id="copy-script-feedback" class="text-[11px] font-mono text-slate-400">Cole no F12 → Console na aba do Supremacy 1914.</span>
+          </div>
+          <div>
+            <label for="sync-json-paste" class="block text-[11px] font-mono uppercase text-slate-400 mb-1">2. Cole aqui o JSON gerado pelo jogo</label>
+            <textarea id="sync-json-paste" rows="5" placeholder='{"gameId":10974416,"day":4,"top10":[...],"clans":[...],"spies":[...]}' class="w-full px-3 py-2 rounded-xl bg-black/45 border border-white/15 text-emerald-200 font-mono text-[11px] focus:outline-none focus:border-emerald-400"></textarea>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="applyPastedGameJson()" class="btn-fluid px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-void font-bold text-xs flex items-center gap-1.5">
+              <span>✅</span><span>Aplicar Dados no Bunker 3D</span>
+            </button>
+            <span id="sync-direct-status" class="text-[11px] font-mono text-slate-400"></span>
+          </div>
+        </div>
+
+        <!-- ABA 2: PROXY CLOUDFLARE POR ID -->
+        <div id="sync-pane-proxy" class="hidden space-y-3">
+          <p class="text-slate-400 text-xs leading-relaxed">
+            Usa o Worker com <strong>cache automático de 10 minutos</strong> no Edge da Cloudflare para proteger sua cota gratuita.
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="sync-game-id" class="block text-[11px] font-mono uppercase text-slate-400 mb-1">ID da Partida</label>
+              <input id="sync-game-id" type="text" value="10974416" placeholder="Ex: 10974416" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white font-mono text-xs focus:outline-none focus:border-emerald-400" />
+            </div>
+            <div>
+              <label for="sync-bytro-host" class="block text-[11px] font-mono uppercase text-slate-400 mb-1">Servidor Bytro (opcional)</label>
+              <input id="sync-bytro-host" type="text" value="" placeholder="Ex: xgs123.c.bytro.com" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white font-mono text-xs focus:outline-none focus:border-emerald-400" />
+            </div>
+          </div>
+          <div>
+            <label for="sync-proxy-url" class="block text-[11px] font-mono uppercase text-slate-400 mb-1">URL do Proxy</label>
+            <input id="sync-proxy-url" type="text" value="http://localhost:3000/api/game" placeholder="https://seu-worker.workers.dev/api/game" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white font-mono text-xs focus:outline-none focus:border-emerald-400" />
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-run-sync" onclick="syncMatchById()" class="btn-fluid px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-void font-bold text-xs flex items-center gap-1.5">
+              <span>📡</span><span>Consultar Partida</span>
+            </button>
+            <span id="sync-status" class="text-[11px] font-mono text-slate-400">Pronto para consulta.</span>
+          </div>
+          <div id="sync-result-box" class="hidden rounded-2xl bg-black/35 border border-white/10 p-3.5 space-y-2 text-xs"></div>
+        </div>
+      </div>
+
       <div class="px-5 py-3 border-t border-white/10 flex items-center justify-between bg-black/25 text-[11px] text-slate-400">
-        <span>Dica: veja o host <code class="text-brass-300 font-mono">xgs*.c.bytro.com</code> no F12 → Network do jogo.</span>
+        <span>Cache local salvo no navegador automaticamente.</span>
         <button onclick="closeSyncModal()" class="btn-fluid px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs">Fechar</button>
       </div>
     </div>
@@ -817,6 +859,100 @@
         </div>
       </div>
 
+      <!-- CARD 2B: INTELIGÊNCIA DA PARTIDA (ESTILO MANOLO: TOP 10, ECONOMIA, CLÃS, COLIGAÇÕES, MORAL E ESPIÕES) -->
+      <div class="surface-1 rounded-2xl p-4 sm:p-6 border border-emerald-500/25 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] font-mono uppercase tracking-widest px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Inteligência Estilo Manolo</span>
+              <span id="intel-source-badge" class="text-[10px] font-mono text-slate-400">Base #g10974416 (clique em 📡 ID Live para sincronizar)</span>
+            </div>
+            <h3 class="font-cinzel text-base sm:text-lg font-bold text-white mt-1">
+              Ranking Top 10, Economia, Clãs, Moral &amp; Espiões
+            </h3>
+          </div>
+          <button onclick="openSyncModal()" class="btn-fluid px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/30 text-xs font-semibold flex items-center gap-1.5 self-start sm:self-auto">
+            <span>📡</span><span>Atualizar Partida</span>
+          </button>
+        </div>
+
+        <!-- KPIs Rápidos -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="rounded-xl bg-black/35 border border-white/10 p-3">
+            <div class="text-[10px] font-mono uppercase text-slate-400">Coligações Ativas</div>
+            <div id="intel-kpi-coalitions" class="font-mono text-xl font-bold text-brass-300 mt-0.5">2</div>
+          </div>
+          <div class="rounded-xl bg-black/35 border border-white/10 p-3">
+            <div class="text-[10px] font-mono uppercase text-slate-400">Clãs na Partida</div>
+            <div id="intel-kpi-clans" class="font-mono text-xl font-bold text-sky-300 mt-0.5">2</div>
+          </div>
+          <div class="rounded-xl bg-black/35 border border-white/10 p-3">
+            <div class="text-[10px] font-mono uppercase text-slate-400">Moral Média Global</div>
+            <div id="intel-kpi-morale" class="font-mono text-xl font-bold text-emerald-300 mt-0.5">78%</div>
+          </div>
+          <div class="rounded-xl bg-black/35 border border-white/10 p-3">
+            <div class="text-[10px] font-mono uppercase text-slate-400">Províncias c/ Espiões</div>
+            <div id="intel-kpi-spies" class="font-mono text-xl font-bold text-rose-300 mt-0.5">3</div>
+          </div>
+        </div>
+
+        <!-- Grade: Top 10 (7 cols) + Clãs & Coligações (5 cols) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <!-- TOP 10 MELHORES PONTUADOS -->
+          <div class="lg:col-span-7 rounded-xl border border-white/10 bg-[#080d16]/85 overflow-hidden">
+            <div class="px-4 py-2.5 border-b border-white/10 flex items-center justify-between">
+              <span class="font-cinzel text-xs sm:text-sm font-bold text-brass-300">🏆 Top 10 Melhores Pontuados &amp; Economia</span>
+              <span class="text-[10px] font-mono text-slate-400">Pts • Econ • Moral</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-white/10 text-[10px] font-mono uppercase text-slate-400">
+                    <th class="py-2 px-3">#</th>
+                    <th class="py-2 px-2">Jogador / País</th>
+                    <th class="py-2 px-2">Clã</th>
+                    <th class="py-2 px-2 text-right">Pts</th>
+                    <th class="py-2 px-2 text-right">Econ.</th>
+                    <th class="py-2 px-3 text-right">Moral</th>
+                  </tr>
+                </thead>
+                <tbody id="intel-top10-tbody" class="divide-y divide-white/5"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- CLÃS, COLIGAÇÕES E ESPIÕES -->
+          <div class="lg:col-span-5 space-y-4">
+            <!-- Clãs (Nome + Qtd de pessoas por clã) -->
+            <div class="rounded-xl border border-white/10 bg-[#080d16]/85 p-3.5 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="font-cinzel text-xs sm:text-sm font-bold text-sky-300">🛡️ Clãs &amp; Jogadores por Clã</span>
+                <span id="intel-clans-subtitle" class="text-[10px] font-mono text-slate-400">Ativos</span>
+              </div>
+              <div id="intel-clans-list" class="space-y-1.5 text-xs"></div>
+            </div>
+
+            <!-- Coligações -->
+            <div class="rounded-xl border border-white/10 bg-[#080d16]/85 p-3.5 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="font-cinzel text-xs sm:text-sm font-bold text-brass-300">🤝 Coligações na Partida</span>
+                <span id="intel-coalitions-count-badge" class="text-[10px] font-mono text-brass-200 bg-brass-500/15 px-2 py-0.5 rounded">2 coligações</span>
+              </div>
+              <div id="intel-coalitions-list" class="space-y-1.5 text-xs"></div>
+            </div>
+
+            <!-- Províncias com Espiões -->
+            <div class="rounded-xl border border-rose-500/25 bg-rose-950/15 p-3.5 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="font-cinzel text-xs sm:text-sm font-bold text-rose-300">🕵️ Províncias com Espiões</span>
+                <span class="text-[10px] font-mono text-slate-400">Intel / Sabotagem</span>
+              </div>
+              <div id="intel-spies-list" class="space-y-1.5 text-xs max-h-44 overflow-y-auto pr-1"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- CARD 3 (EXPANSÍVEL): TEATRO EM GRUPO & PLANO DO BANCO (mantém a tela limpa!) -->
       <details class="surface-1 rounded-2xl border border-white/10 overflow-hidden group">
         <summary class="px-5 py-4 cursor-pointer select-none flex items-center justify-between text-sm font-cinzel font-bold text-brass-200 hover:bg-white/[0.02] transition">
@@ -846,6 +982,9 @@
           </button>
           <button onclick="setMapMode('heatmap')" id="map-mode-heatmap" class="btn-fluid px-3.5 py-2 rounded-xl text-xs font-semibold surface-3 text-slate-300 hover:text-white">
             🔥 Mapa de Calor
+          </button>
+          <button onclick="setMapMode('morale')" id="map-mode-morale" class="btn-fluid px-3.5 py-2 rounded-xl text-xs font-semibold surface-3 text-amber-300 hover:text-amber-200">
+            🌡️ Moral
           </button>
           <button onclick="setMapMode('conquest')" id="map-mode-conquest" class="btn-fluid px-3.5 py-2 rounded-xl text-xs font-semibold surface-3 text-emerald-300 hover:text-emerald-200">
             🏴 Projeção de Conquista
@@ -1928,8 +2067,251 @@
     }
 
     // -------------------------------------------------------------------------
-    // 5B. SINCRONIZAÇÃO AO VIVO POR ID DA PARTIDA (PROXY BYTRO)
+    // 5B. SINCRONIZAÇÃO & PAINEL DE INTELIGÊNCIA (ESTILO MANOLO)
     // -------------------------------------------------------------------------
+    let LIVE_INTEL = null;
+
+    function buildDefaultIntel() {
+      const top10 = [...NATIONS]
+        .map((n, idx) => {
+          const a = getAssignmentForNation(n.name);
+          const avgMorale = n.type === "Jogável" ? (82 - (idx % 3) * 4) : (64 + (idx % 4) * 5);
+          return {
+            name: n.name,
+            playerName: a ? a.player : (n.type === "Jogável" ? "Comandante" : "IA"),
+            clan: a ? (a.team === "A" ? "Comandos Stellaris" : "Legião Rival") : "Sem Clã",
+            type: n.type,
+            provinces: n.provinces,
+            pct: n.pct,
+            score: Math.round(n.provinces * 18 + (n.total / 1500)),
+            econScore: Math.round(n.total / 42),
+            avgMorale,
+          };
+        })
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 10);
+
+      const clanMap = new Map();
+      top10.forEach(p => {
+        if (p.clan && p.clan !== "Sem Clã") clanMap.set(p.clan, (clanMap.get(p.clan) || 0) + 1);
+      });
+
+      return {
+        gameId: 10974416,
+        day: 1,
+        source: "Base #g10974416 (clique em 📡 ID Live para sincronizar)",
+        coalitionsCount: 2,
+        coalitions: [
+          { name: "Coalizão Vermelha (Time A)", members: ["Império Otomano", "Bulgária", "Itália"] },
+          { name: "Coalizão Azul (Time B)", members: ["Áustria-Hungria", "Grécia", "Rússia"] },
+        ],
+        clans: Array.from(clanMap.entries()).map(([name, count]) => ({ name, count })),
+        top10,
+        nations: top10,
+        spies: [
+          { province: "Belgrado (Sérvia)", mission: "Inteligência Militar", count: 1 },
+          { province: "Bucareste (Romênia)", mission: "Sabotagem Econômica", count: 1 },
+          { province: "Istambul (Otomano)", mission: "Contra-espionagem", count: 1 },
+        ],
+      };
+    }
+
+    function initIntelState() {
+      try {
+        const saved = localStorage.getItem("bunker_live_intel_v1");
+        if (saved) LIVE_INTEL = JSON.parse(saved);
+      } catch (e) {}
+      if (!LIVE_INTEL) LIVE_INTEL = buildDefaultIntel();
+      renderIntelPanel();
+    }
+
+    function renderIntelPanel() {
+      const data = LIVE_INTEL || buildDefaultIntel();
+      const elSource = document.getElementById("intel-source-badge");
+      const elKpiCoal = document.getElementById("intel-kpi-coalitions");
+      const elKpiClans = document.getElementById("intel-kpi-clans");
+      const elKpiMorale = document.getElementById("intel-kpi-morale");
+      const elKpiSpies = document.getElementById("intel-kpi-spies");
+      const elTop10 = document.getElementById("intel-top10-tbody");
+      const elClans = document.getElementById("intel-clans-list");
+      const elCoals = document.getElementById("intel-coalitions-list");
+      const elCoalBadge = document.getElementById("intel-coalitions-count-badge");
+      const elSpies = document.getElementById("intel-spies-list");
+
+      const top10 = data.top10 || [];
+      const clans = data.clans || [];
+      const coalitions = data.coalitions || [];
+      const spies = data.spies || [];
+      const coalCount = data.coalitionsCount ?? coalitions.length;
+
+      const morales = (data.nations || top10).map(n => n.avgMorale).filter(v => typeof v === "number");
+      const globalMorale = morales.length ? Math.round(morales.reduce((a, b) => a + b, 0) / morales.length) : 75;
+
+      if (elSource) elSource.textContent = data.source || `Partida #g${data.gameId}${data.day != null ? ` • Dia ${data.day}` : ""}`;
+      if (elKpiCoal) elKpiCoal.textContent = String(coalCount);
+      if (elKpiClans) elKpiClans.textContent = String(clans.length);
+      if (elKpiMorale) {
+        elKpiMorale.textContent = `${globalMorale}%`;
+        elKpiMorale.className = `font-mono text-xl font-bold mt-0.5 ${globalMorale < 45 ? "text-rose-400" : globalMorale < 70 ? "text-amber-300" : "text-emerald-300"}`;
+      }
+      if (elKpiSpies) elKpiSpies.textContent = String(spies.length);
+      if (elCoalBadge) elCoalBadge.textContent = `${coalCount} coligaç${coalCount === 1 ? "ão" : "ões"}`;
+
+      if (elTop10) {
+        elTop10.innerHTML = top10.map((p, i) => {
+          const m = typeof p.avgMorale === "number" ? p.avgMorale : 75;
+          const mColor = m < 33 ? "text-rose-400" : m < 65 ? "text-amber-300" : "text-emerald-300";
+          const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`;
+          return `
+            <tr class="hover:bg-white/[0.03] transition">
+              <td class="py-2 px-3 font-mono font-bold text-brass-300">${medal}</td>
+              <td class="py-2 px-2">
+                <div class="font-semibold text-white leading-tight">${p.playerName || "IA"}</div>
+                <div class="text-[10px] text-slate-400">${p.name} • ${p.provinces ?? 0} prov.</div>
+              </td>
+              <td class="py-2 px-2">
+                <span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 font-mono text-[10px]">${p.clan || "Sem Clã"}</span>
+              </td>
+              <td class="py-2 px-2 text-right font-mono font-bold text-brass-200">${fmt(p.score ?? 0)}</td>
+              <td class="py-2 px-2 text-right font-mono text-emerald-300">${fmt(p.econScore ?? 0)}</td>
+              <td class="py-2 px-3 text-right font-mono font-semibold ${mColor}">${m}%</td>
+            </tr>
+          `;
+        }).join("") || `<tr><td colspan="6" class="py-4 text-center text-slate-500">Sem dados de ranking ainda.</td></tr>`;
+      }
+
+      if (elClans) {
+        elClans.innerHTML = clans.length
+          ? clans.map(c => `
+              <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/[0.03] border border-white/5">
+                <span class="font-semibold text-white truncate">${c.name}</span>
+                <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 shrink-0">${c.count} jog.</span>
+              </div>
+            `).join("")
+          : `<div class="text-slate-500 text-xs">Nenhum clã identificado nesta partida.</div>`;
+      }
+
+      if (elCoals) {
+        elCoals.innerHTML = coalitions.length
+          ? coalitions.map(c => `
+              <div class="px-2.5 py-1.5 rounded-lg bg-white/[0.03] border border-white/5">
+                <div class="font-semibold text-brass-200">${c.name}</div>
+                <div class="text-[10px] text-slate-400 truncate">${(c.members || []).join(" • ") || "Sem membros"}</div>
+              </div>
+            `).join("")
+          : `<div class="text-slate-500 text-xs">Nenhuma coligação ativa.</div>`;
+      }
+
+      if (elSpies) {
+        elSpies.innerHTML = spies.length
+          ? spies.map(s => `
+              <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-black/35 border border-rose-500/20">
+                <div class="min-w-0">
+                  <div class="font-semibold text-white truncate">📍 ${s.province}</div>
+                  <div class="text-[10px] text-rose-300">${s.mission || "Espionagem"}</div>
+                </div>
+                <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-200 shrink-0">🕵️ ${s.count || 1}</span>
+              </div>
+            `).join("")
+          : `<div class="text-slate-400 text-xs">Nenhum espião ativo/detectado no momento.</div>`;
+      }
+    }
+
+    function applyLiveIntelData(data, sourceLabel) {
+      LIVE_INTEL = {
+        ...data,
+        source: sourceLabel || `Live #g${data.gameId}${data.day != null ? ` • Dia ${data.day}` : ""}`,
+      };
+      try {
+        localStorage.setItem("bunker_live_intel_v1", JSON.stringify(LIVE_INTEL));
+      } catch (e) {}
+
+      const badge = document.getElementById("match-id-badge");
+      if (badge && data.gameId) {
+        badge.textContent = data.day != null
+          ? `BUNKER #g${data.gameId} • DIA ${data.day}`
+          : `BUNKER #g${data.gameId} • LIVE`;
+      }
+
+      let matched = 0;
+      if (Array.isArray(data.nations) && typeof NATIONS !== "undefined") {
+        for (const liveNation of data.nations) {
+          const local = NATIONS.find(n => n.name.toLowerCase() === String(liveNation.name || "").toLowerCase());
+          if (local) {
+            if (typeof liveNation.provinces === "number") local.provinces = liveNation.provinces;
+            if (typeof liveNation.pct === "number") local.pct = liveNation.pct;
+            if (liveNation.type) local.type = liveNation.type;
+            if (typeof liveNation.avgMorale === "number") local.avgMorale = liveNation.avgMorale;
+            matched++;
+          }
+        }
+      }
+
+      renderIntelPanel();
+      if (matched > 0) {
+        if (typeof renderMural === "function") renderMural();
+        if (typeof renderTable === "function") renderTable();
+      }
+      if (typeof renderMapColors === "function") renderMapColors();
+      return matched;
+    }
+
+    function setSyncTab(tab) {
+      const isDirect = tab !== "proxy";
+      document.getElementById("sync-pane-direct")?.classList.toggle("hidden", !isDirect);
+      document.getElementById("sync-pane-proxy")?.classList.toggle("hidden", isDirect);
+      const bDirect = document.getElementById("sync-tab-direct");
+      const bProxy = document.getElementById("sync-tab-proxy");
+      if (bDirect) {
+        bDirect.className = isDirect
+          ? "px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/25 text-emerald-200"
+          : "px-3.5 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white";
+      }
+      if (bProxy) {
+        bProxy.className = !isDirect
+          ? "px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/25 text-emerald-200"
+          : "px-3.5 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white";
+      }
+    }
+
+    function copyGameExtractorScript() {
+      // Mini-script seguro (somente leitura) para colar no F12 -> Console da aba aberta do Supremacy 1914
+      const script = `(()=>{const g=window.hup?.gameState;if(!g){alert('Abra uma partida do Supremacy 1914 primeiro!');return;}const ps=Object.values(g.getPlayerState?.()?.players||g.states?.[1]?.players||{});const locs=Object.values(g.getMapState?.()?.map?.locations||g.states?.[3]?.map?.locations?.[1]||[]);const teams=Object.values(g.states?.[2]?.teams||{});const prov={},mSum={},spies=[];locs.forEach(l=>{if(!l||typeof l!=='object')return;const o=l.o??l.ownerID;if(o>0){prov[o]=(prov[o]||0)+1;if(typeof l.m==='number')mSum[o]=(mSum[o]||0)+l.m;}if(Array.isArray(l.spies)&&l.spies.length){l.spies.forEach(s=>spies.push({province:l.n||l.name||('Prov #'+l.id),mission:s.mission||s.type||'Espionagem',count:1}));}});const clansMap={};const nations=ps.filter(p=>p&&p.nationName).map(p=>{const id=p.playerID,pr=prov[id]||p.provinces||0,am=pr&&mSum[id]?Math.round(mSum[id]/pr):(p.averageMorale??75),cl=p.allianceName||p.clanName||p.allianceTag||'Sem Clã';if(cl!=='Sem Clã')clansMap[cl]=(clansMap[cl]||0)+1;return{playerID:id,name:p.nationName,playerName:p.userName||(p.computerPlayer?'IA':'Inativo'),clan:cl,type:(p.userName&&!p.computerPlayer&&!p.defeated)?'Jogável':'IA',provinces:pr,score:Number(p.vps||p.points||pr*10),econScore:Number(p.economicScore||Math.round(pr*am*1.4)),avgMorale:am,teamID:p.teamID??null};});const out={ok:true,gameId:Number(g.gameID||g.states?.[12]?.gameID||0),day:g.states?.[12]?.dayOfGame??null,coalitionsCount:teams.length,coalitions:teams.map(t=>({name:t.name||'Coligação',members:nations.filter(n=>n.teamID===t.teamID).map(n=>n.name)})),clans:Object.entries(clansMap).map(([name,count])=>({name,count})).sort((a,b)=>b.count-a.count),top10:[...nations].sort((a,b)=>b.score-a.score).slice(0,10),nations,spies};const txt=JSON.stringify(out);if(typeof copy==='function')copy(txt);else navigator.clipboard?.writeText(txt);console.log('COPIADO PARA AREA DE TRANSFERENCIA!',out);})();`;
+      navigator.clipboard?.writeText(script).then(() => {
+        const fb = document.getElementById("copy-script-feedback");
+        if (fb) {
+          fb.textContent = "✅ Script copiado! Cole no F12 → Console do jogo e dê Enter.";
+          fb.className = "text-[11px] font-mono text-emerald-300";
+        }
+      }).catch(() => {
+        window.prompt("Copie o script abaixo (Ctrl+C):", script);
+      });
+    }
+
+    function applyPastedGameJson() {
+      const ta = document.getElementById("sync-json-paste");
+      const st = document.getElementById("sync-direct-status");
+      const raw = (ta?.value || "").trim();
+      if (!raw) {
+        if (st) { st.textContent = "Cole o JSON primeiro."; st.className = "text-[11px] font-mono text-rose-400"; }
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") throw new Error("JSON inválido.");
+        const matched = applyLiveIntelData(parsed, `Sincronizado 1-Clique • #g${parsed.gameId || "?"}${parsed.day != null ? ` (Dia ${parsed.day})` : ""}`);
+        if (st) {
+          st.textContent = `✅ Aplicado! Top 10, Clãs, Moral e Espiões atualizados (${matched} nações no mapa).`;
+          st.className = "text-[11px] font-mono text-emerald-300";
+        }
+      } catch (err) {
+        if (st) {
+          st.textContent = `Erro no JSON: ${err.message}`;
+          st.className = "text-[11px] font-mono text-rose-400";
+        }
+      }
+    }
+
     function getDefaultProxyUrl() {
       if (window.location && /^https?:/.test(window.location.protocol)) {
         return `${window.location.origin}/api/game`;
@@ -1987,43 +2369,17 @@
           throw new Error(data.error || `Erro HTTP ${res.status}`);
         }
 
-        // Atualiza badge do topo
-        const badge = document.getElementById("match-id-badge");
-        if (badge) {
-          badge.textContent = data.day != null
-            ? `BUNKER #g${data.gameId} • DIA ${data.day}`
-            : `BUNKER #g${data.gameId} • LIVE`;
-        }
+        const cacheTag = res.headers.get("X-Bunker-Cache") === "HIT" ? " (Cache Edge 10m)" : "";
+        const matched = applyLiveIntelData(data, `Proxy Live #g${data.gameId}${data.day != null ? ` • Dia ${data.day}` : ""}${cacheTag}`);
 
-        // Atualiza províncias/tipo das nações correspondentes no painel
-        let matched = 0;
-        if (Array.isArray(data.nations) && typeof NATIONS !== "undefined") {
-          for (const liveNation of data.nations) {
-            const local = NATIONS.find(n =>
-              n.name.toLowerCase() === String(liveNation.name || "").toLowerCase()
-            );
-            if (local) {
-              local.provinces = liveNation.provinces;
-              local.pct = liveNation.pct;
-              local.type = liveNation.type;
-              matched++;
-            }
-          }
-          if (matched > 0) {
-            if (typeof renderMural === "function") renderMural();
-            if (typeof renderTable === "function") renderTable();
-            if (typeof updateMapVisuals === "function") updateMapVisuals();
-          }
-        }
-
-        const topNations = (data.nations || []).slice(0, 6).map(n =>
+        const topNations = (data.top10 || data.nations || []).slice(0, 6).map(n =>
           `<div class="flex items-center justify-between py-1 border-b border-white/5 last:border-0">
             <span class="text-white font-medium">${n.name} <span class="text-[10px] text-slate-400">(${n.playerName})</span></span>
-            <span class="font-mono text-emerald-300">${n.provinces} prov. (${n.pct}%)</span>
+            <span class="font-mono text-emerald-300">${n.provinces} prov. • ${n.avgMorale ?? '--'}% moral</span>
           </div>`
         ).join("");
 
-        statusEl.textContent = `Sincronizado (${data.shardHost})`;
+        statusEl.textContent = `Sincronizado (${data.shardHost})${cacheTag}`;
         statusEl.className = "text-[11px] font-mono text-emerald-300";
         resultBox.classList.remove("hidden");
         resultBox.innerHTML = `
@@ -2032,19 +2388,19 @@
             <span class="font-mono text-[10px] text-slate-400">Host: ${data.shardHost} • ${data.totalProvinces} prov.</span>
           </div>
           <div class="text-[11px] text-slate-400">
-            Coalizões detectadas: <strong class="text-white">${(data.coalitions || []).length}</strong> • Nações sincronizadas no Bunker: <strong class="text-emerald-300">${matched}</strong>
+            Coligações: <strong class="text-white">${data.coalitionsCount ?? (data.coalitions || []).length}</strong> • Clãs: <strong class="text-sky-300">${(data.clans || []).length}</strong> • Mapa atualizado: <strong class="text-emerald-300">${matched}</strong>
           </div>
           <div class="pt-1">${topNations || '<span class="text-slate-500">Nenhuma nação listada.</span>'}</div>
         `;
       } catch (err) {
-        statusEl.textContent = "Falha na conexão com o proxy.";
+        statusEl.textContent = "Falha na consulta ao proxy.";
         statusEl.className = "text-[11px] font-mono text-rose-400";
         resultBox.classList.remove("hidden");
         resultBox.innerHTML = `
-          <div class="text-rose-300 font-semibold">Não foi possível consultar o proxy</div>
+          <div class="text-rose-300 font-semibold">Não foi possível consultar via Proxy</div>
           <div class="text-slate-400">${err.message}</div>
-          <div class="text-[11px] text-slate-500 pt-1">
-            Rode <code class="text-brass-300 font-mono">node bytro-proxy/server.mjs</code> no seu computador (ou publique <code class="text-brass-300 font-mono">bytro-proxy/cloudflare-worker.js</code>) e tente novamente.
+          <div class="pt-2">
+            <button onclick="setSyncTab('direct')" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 font-semibold text-[11px]">⚡ Usar Modo 1-Clique do Jogo (Mais Simples)</button>
           </div>
         `;
       } finally {
@@ -2193,8 +2549,9 @@
 
     function setMapMode(mode) {
       mapMode = mode;
-      ["political", "coalition", "heatmap", "conquest"].forEach(m => {
+      ["political", "coalition", "heatmap", "morale", "conquest"].forEach(m => {
         const btn = document.getElementById(`map-mode-${m}`);
+        if (!btn) return;
         btn.className = m === mode
           ? "btn-fluid px-3.5 py-2 rounded-xl text-xs font-semibold bg-brass-500/25 text-brass-200"
           : "btn-fluid px-3.5 py-2 rounded-xl text-xs font-semibold surface-3 text-slate-300 hover:text-white";
@@ -2202,6 +2559,13 @@
       document.getElementById("heatmap-resource-select").classList.toggle("hidden", mode !== "heatmap");
       renderMapColors();
       renderMapSidePanel();
+    }
+
+    function getNationMorale(name) {
+      const live = (LIVE_INTEL?.nations || []).find(x => String(x.name || "").toLowerCase() === name.toLowerCase());
+      if (live && typeof live.avgMorale === "number") return live.avgMorale;
+      const n = getNation(name);
+      return n?.avgMorale ?? (n?.type === "Jogável" ? 80 : 68);
     }
 
     function renderMapColors() {
@@ -2213,7 +2577,11 @@
         const badge = document.getElementById(`role-badge-${n.name}`);
         if (!badge) return;
         const a = getAssignmentForNation(n.name);
-        badge.textContent = (mapMode === "coalition" && a) ? `${ROLES[a.role].icon} ${ROLES[a.role].name.toUpperCase()}` : "";
+        if (mapMode === "morale") {
+          badge.textContent = `🌡️ ${getNationMorale(n.name)}%`;
+        } else {
+          badge.textContent = (mapMode === "coalition" && a) ? `${ROLES[a.role].icon} ${ROLES[a.role].name.toUpperCase()}` : "";
+        }
       });
 
       document.querySelectorAll(".nation-group").forEach(group => {
@@ -2228,6 +2596,9 @@
         } else if (mapMode === "heatmap") {
           const ratio = maxRes > 0 ? n[rKey] / maxRes : 0;
           fill = n[rKey] === 0 ? "#131d2e" : `hsl(${46 - ratio * 36}, 85%, ${26 + ratio * 32}%)`;
+        } else if (mapMode === "morale") {
+          const m = getNationMorale(name);
+          fill = m < 33 ? "#dc2626" : m < 55 ? "#ea580c" : m < 72 ? "#eab308" : m < 86 ? "#22c55e" : "#10b981";
         } else if (mapMode === "conquest") {
           if (name === conquestConqueror) fill = "#cfa047";
           else if (conquestTargets.has(name)) fill = "#10b981";
@@ -2248,6 +2619,15 @@
             <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-brass-500"></span> Conquistador</span>
             <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-500"></span> Territórios Anexados</span>
             <span class="text-slate-400">Clique diretamente no mapa para anexar ou remover países.</span>
+          </div>
+        `;
+      } else if (mapMode === "morale") {
+        legend.innerHTML = `
+          <div class="flex flex-wrap items-center gap-3 text-[11px]">
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-red-600"></span> &lt;33% Revolta</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-orange-600"></span> 33–54% Baixa</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-yellow-500"></span> 55–71% Média</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-emerald-500"></span> 72–100% Alta</span>
           </div>
         `;
       } else if (mapMode === "coalition") {
@@ -4897,6 +5277,7 @@
     // -------------------------------------------------------------------------
     window.addEventListener("DOMContentLoaded", () => {
       initInteractiveMap();
+      initIntelState();
       renderMural();
       renderDataTable();
       initCalculator();
