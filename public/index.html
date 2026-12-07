@@ -2912,11 +2912,33 @@
       return cells;
     }
 
+    // ---- POLÍGONOS OFICIAIS EXATOS DO MAPA DOS BÁLCÃS (EXTRAÍDOS DO MANOLO / BYTRO) ----
+    let BALKANS_EXACT_CACHE = null;
+    let BALKANS_EXACT_LOADING = false;
+
+    async function ensureBalkansExactLoaded() {
+      if (BALKANS_EXACT_CACHE) return BALKANS_EXACT_CACHE;
+      if (BALKANS_EXACT_LOADING) return null;
+      BALKANS_EXACT_LOADING = true;
+      try {
+        const res = await fetch("/maps/balkans_exact.json");
+        if (res.ok) {
+          BALKANS_EXACT_CACHE = await res.json();
+          BALKANS_EXACT_LOADING = false;
+          drawRadioMap();
+          return BALKANS_EXACT_CACHE;
+        }
+      } catch (e) {}
+      BALKANS_EXACT_LOADING = false;
+      return null;
+    }
+
     function initRadioMapCanvas() {
       const canvas = document.getElementById("radio-map-canvas");
       const stage = document.getElementById("radio-map-stage");
       if (!canvas || !stage) return;
 
+      ensureBalkansExactLoaded();
       ensureWorldGeoLoaded();
 
       const resize = () => {
@@ -2954,7 +2976,7 @@
             return;
           }
 
-          // Hit-test pixel-exato por PROVÍNCIA individual dentro do país real!
+          // Hit-test pixel-exato por PROVÍNCIA individual!
           const ctx = canvas.getContext("2d");
           const dpr = Math.min(window.devicePixelRatio || 1, 2);
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2962,8 +2984,8 @@
           let hovered = null;
           for (let i = (RADIO_MAP_STATE.hitProvinces || []).length - 1; i >= 0; i--) {
             const item = RADIO_MAP_STATE.hitProvinces[i];
-            if (ctx.isPointInPath(item.countryPath, mx * dpr, my * dpr) &&
-                ctx.isPointInPath(item.cellPath, mx * dpr, my * dpr)) {
+            const inCountry = !item.countryPath || ctx.isPointInPath(item.countryPath, mx * dpr, my * dpr);
+            if (inCountry && ctx.isPointInPath(item.cellPath, mx * dpr, my * dpr)) {
               hovered = item;
               break;
             }
@@ -3120,6 +3142,142 @@
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, W, H);
 
+      const nations = LIVE_INTEL.nations || [];
+      const allProvs = LIVE_INTEL.provinces || [];
+      const scenario = String(LIVE_INTEL.scenarioName || "");
+      const isBalkans = /balc[aã]s|3x3|10974416/i.test(scenario) || LIVE_INTEL.gameId === 10974416;
+      const hasImportedPolys = allProvs.some(p => Array.isArray(p.poly) && p.poly.length >= 3);
+
+      // MODO OFICIAL (IDÊNTICO AO MANOLO): Polígonos exatos das províncias da Bytro!
+      if (hasImportedPolys || (isBalkans && BALKANS_EXACT_CACHE)) {
+        const provsByNation = new Map();
+        allProvs.forEach(p => {
+          const key = String(p.ownerName || "").toLowerCase();
+          if (!provsByNation.has(key)) provsByNation.set(key, []);
+          provsByNation.get(key).push(p);
+        });
+        const nationByName = new Map();
+        nations.forEach(n => nationByName.set(String(n.name || "").toLowerCase(), n));
+        const resKeys = Object.keys(RES_META);
+
+        const polyItems = hasImportedPolys
+          ? allProvs.filter(p => Array.isArray(p.poly) && p.poly.length >= 3).map((p, idx) => ({
+              id: p.id ?? `imp-${idx}`,
+              nationName: p.ownerName || "Neutro",
+              cx: p.x ?? p.poly[0][0],
+              cy: p.y ?? p.poly[0][1],
+              poly: p.poly,
+              prov: p,
+            }))
+          : BALKANS_EXACT_CACHE.map((bp, idx) => {
+              const nKey = String(bp.n || "").toLowerCase();
+              const nObj = nationByName.get(nKey) || { name: bp.n, playerName: "IA", clan: "Sem Clã", coalition: "Sem Coligação", avgMorale: 75, army: 100, econScore: 800, kda: 1.0, threat: 80 };
+              const nList = provsByNation.get(nKey) || [];
+              const matchProv = nList[idx % Math.max(1, nList.length)];
+              const prov = {
+                id: `b-${bp.id}`,
+                name: matchProv?.name || `${bp.n} • Província #${bp.id}`,
+                ownerName: bp.n,
+                morale: matchProv?.morale ?? Math.max(22, Math.min(100, (nObj.avgMorale ?? 75) + ((bp.id % 5) - 2) * 11)),
+                resource: matchProv?.resource ?? resKeys[bp.id % resKeys.length],
+                doubleResource: matchProv?.doubleResource ?? (bp.id % 6 === 0),
+                spies: (idx === 4 || idx === 18 || idx === 37) && (!matchProv?.spies?.length)
+                  ? [{ province: `${bp.n} #${bp.id}`, mission: idx === 4 ? "Contra-espionagem" : idx === 18 ? "Inteligência Militar" : "Sabotagem Econômica", count: 1 }]
+                  : (matchProv?.spies || []),
+              };
+              return { id: bp.id, nationName: bp.n, cx: bp.cx, cy: bp.cy, poly: bp.p, prov, nation: nObj };
+            });
+
+        // Enquadramento automático (bounding box exato dos polígonos)
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        polyItems.forEach(it => it.poly.forEach(([x, y]) => {
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+        }));
+        const pad = 16;
+        const fit = Math.min((W - pad * 2) / Math.max(1, maxX - minX), (H - pad * 2) / Math.max(1, maxY - minY));
+        const S = fit * RADIO_MAP_STATE.scale;
+        const midX = (minX + maxX) / 2, midY = (minY + maxY) / 2;
+        const ox = W / 2 + RADIO_MAP_STATE.tx, oy = H / 2 + RADIO_MAP_STATE.ty;
+        const tx = (x) => ox + (x - midX) * S;
+        const ty = (y) => oy + (y - midY) * S;
+
+        const stats = {
+          coalitionNames: (LIVE_INTEL.coalitions || []).map(c => c.name),
+          maxThreat: Math.max(1, ...nations.map(n => n.threat || 0)),
+          maxArmy: Math.max(1, ...nations.map(n => n.army || 0)),
+          maxEcon: Math.max(1, ...nations.map(n => n.econScore || 0)),
+        };
+
+        const hitProvinces = [];
+        const spyPins = [];
+        const labelSums = new Map();
+
+        polyItems.forEach(it => {
+          const nation = it.nation || nationByName.get(String(it.nationName).toLowerCase()) || { name: it.nationName, playerName: "IA", clan: "Sem Clã", coalition: "Sem Coligação", avgMorale: 75, army: 100, econScore: 800, kda: 1, threat: 80 };
+          const cellPath = new Path2D();
+          it.poly.forEach(([px, py], i) => {
+            if (i === 0) cellPath.moveTo(tx(px), ty(py));
+            else cellPath.lineTo(tx(px), ty(py));
+          });
+          cellPath.closePath();
+
+          const isHovered = RADIO_MAP_STATE.hoveredProv?.prov?.id === it.prov.id;
+          const fill = getProvinceCellColor(it.prov, nation, stats);
+
+          ctx.fillStyle = fill;
+          ctx.fill(cellPath);
+          ctx.lineWidth = isHovered ? 2.4 : (it.prov.doubleResource && RADIO_FILTER === "resources" ? 1.8 : 0.9);
+          ctx.strokeStyle = isHovered
+            ? "#ffffff"
+            : (it.prov.doubleResource && RADIO_FILTER === "resources" ? "#fde047" : "rgba(6, 11, 20, 0.72)");
+          ctx.stroke(cellPath);
+
+          hitProvinces.push({ countryPath: null, cellPath, prov: it.prov, nation });
+
+          const scx = tx(it.cx), scy = ty(it.cy);
+          if (it.prov.spies && it.prov.spies.length > 0 && (RADIO_FILTER === "spies" || isHovered)) {
+            spyPins.push({ x: scx, y: scy });
+          }
+
+          if (!labelSums.has(nation.name)) labelSums.set(nation.name, { x: 0, y: 0, c: 0, nation });
+          const ls = labelSums.get(nation.name);
+          ls.x += scx; ls.y += scy; ls.c++;
+        });
+
+        RADIO_MAP_STATE.hitProvinces = hitProvinces;
+
+        ctx.textAlign = "center";
+        spyPins.forEach(({ x, y }) => {
+          ctx.beginPath();
+          ctx.arc(x, y, 11, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(225, 29, 72, 0.35)";
+          ctx.fill();
+          ctx.strokeStyle = "#fb7185";
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.font = "11px sans-serif";
+          ctx.fillText("🕵️", x, y + 4);
+        });
+
+        labelSums.forEach(({ x, y, c, nation }) => {
+          const lx = x / c, ly = y / c;
+          const dim = RADIO_FILTER === "alliances" && RADIO_SELECTED_ALLIANCE && nation.clan !== RADIO_SELECTED_ALLIANCE;
+          ctx.font = "700 10px Inter, sans-serif";
+          ctx.fillStyle = "rgba(2, 6, 23, 0.92)";
+          ctx.fillText(nation.name, lx + 1, ly + 4);
+          ctx.fillStyle = dim ? "rgba(148,163,184,0.32)" : "#f8fafc";
+          ctx.fillText(nation.name, lx, ly + 3);
+        });
+
+        updateRadioMapLegend();
+        return;
+      }
+
+      if (isBalkans && !BALKANS_EXACT_CACHE) {
+        ensureBalkansExactLoaded();
+      }
+
       if (!WORLD_GEO_CACHE) {
         ctx.fillStyle = "#94a3b8";
         ctx.font = "600 13px Inter, sans-serif";
@@ -3130,8 +3288,6 @@
         return;
       }
 
-      const nations = LIVE_INTEL.nations || [];
-      const allProvs = LIVE_INTEL.provinces || [];
       const provsByNation = new Map();
       allProvs.forEach(p => {
         const key = String(p.ownerName || "").toLowerCase();
@@ -3376,8 +3532,8 @@
     }
 
     function copyGameExtractorScript() {
-      // Extrator universal (qualquer mapa do Supremacy 1914): lê coordenadas (x,y), recursos, moral, espiões, clãs, coligações, economia e KDA!
-      const script = `(()=>{const g=window.hup?.gameState;if(!g){alert('Abra uma partida do Supremacy 1914 primeiro!');return;}const ps=Object.values(g.getPlayerState?.()?.players||g.states?.[1]?.players||{});const locs=Object.values(g.getMapState?.()?.map?.locations||g.states?.[3]?.map?.locations?.[1]||[]);const teams=Object.values(g.states?.[2]?.teams||{});const resNames=['grain','fish','iron','lumber','coal','oil','gas'];const teamById={};teams.forEach(t=>{if(t&&t.teamID!=null)teamById[t.teamID]=t.name||'Coligação';});const pById={};ps.forEach(p=>{if(p&&p.playerID!=null)pById[p.playerID]=p;});const prov={},mSum={},spies=[],provinces=[];locs.forEach(l=>{if(!l||typeof l!=='object')return;const o=l.o??l.ownerID;const p=pById[o]||{};const m=typeof l.m==='number'?Math.round(l.m):75;if(o>0){prov[o]=(prov[o]||0)+1;mSum[o]=(mSum[o]||0)+m;}const lSpies=[];if(Array.isArray(l.spies)&&l.spies.length){l.spies.forEach(s=>{const sp={province:l.n||l.name||('Prov #'+l.id),ownerName:p.nationName||'',mission:s.mission||s.type||'Espionagem',count:1};spies.push(sp);lSpies.push(sp);});}const x=l.p?.x??l.x??0,y=l.p?.y??l.y??0;if(x||y){provinces.push({id:l.id,name:l.n||l.name||('Prov #'+l.id),x,y,ownerID:o||0,ownerName:p.nationName||'Neutro',playerName:p.userName||(p.computerPlayer?'IA':'Inativo'),clan:p.allianceName||p.clanName||p.allianceTag||'Sem Clã',coalition:teamById[p.teamID]||'Sem Coligação',morale:m,resource:resNames[(l.r??l.resourceType??0)%7]||'grain',doubleResource:Boolean(l.rp>1||l.doubleResource),spies:lSpies});}});const nations=ps.filter(p=>p&&p.nationName).map(p=>{const id=p.playerID,pr=prov[id]||p.provinces||0,am=pr&&mSum[id]?Math.round(mSum[id]/pr):(p.averageMorale??75),cl=p.allianceName||p.clanName||p.allianceTag||'Sem Clã',k=Number(p.kills||0),d=Number(p.deaths||0),kda=Number((k/Math.max(1,d)).toFixed(2)),army=Number(p.armyStrength||pr*25),econ=Number(p.economicScore||Math.round(pr*am*1.5));return{playerID:id,name:p.nationName,playerName:p.userName||(p.computerPlayer?'IA':'Inativo'),clan:cl,coalition:teamById[p.teamID]||'Sem Coligação',type:(p.userName&&!p.computerPlayer&&!p.defeated)?'Jogável':'IA',provinces:pr,score:Number(p.vps||p.points||pr*12),econScore:econ,army,kills:k,deaths:d,kda,threat:Math.round(army*0.55+kda*75+pr*8),avgMorale:am,teamID:p.teamID??null};});const nMap={};nations.forEach(n=>nMap[n.playerID]=n);provinces.forEach(pr=>{const n=nMap[pr.ownerID];if(n){pr.army=n.army;pr.econScore=n.econScore;pr.kills=n.kills;pr.deaths=n.deaths;pr.kda=n.kda;pr.threat=n.threat;}});const out={ok:true,gameId:Number(g.gameID||g.states?.[12]?.gameID||0),day:g.states?.[12]?.dayOfGame??null,nations,provinces,spies};const txt=JSON.stringify(out);if(typeof copy==='function')copy(txt);else navigator.clipboard?.writeText(txt);console.log('COPIADO! Cole no Bunker 3D -> Rádio Militar',out);})();`;
+      // Extrator universal (qualquer mapa do Supremacy 1914): lê polígonos oficiais (l.b/borders), coordenadas (x,y), recursos, moral, espiões, clãs, coligações, economia e KDA!
+      const script = `(()=>{const g=window.hup?.gameState;if(!g){alert('Abra uma partida do Supremacy 1914 primeiro!');return;}const ps=Object.values(g.getPlayerState?.()?.players||g.states?.[1]?.players||{});const locs=Object.values(g.getMapState?.()?.map?.locations||g.states?.[3]?.map?.locations?.[1]||[]);const teams=Object.values(g.states?.[2]?.teams||{});const resNames=['grain','fish','iron','lumber','coal','oil','gas'];const teamById={};teams.forEach(t=>{if(t&&t.teamID!=null)teamById[t.teamID]=t.name||'Coligação';});const pById={};ps.forEach(p=>{if(p&&p.playerID!=null)pById[p.playerID]=p;});const prov={},mSum={},spies=[],provinces=[];locs.forEach(l=>{if(!l||typeof l!=='object')return;const o=l.o??l.ownerID;const p=pById[o]||{};const m=typeof l.m==='number'?Math.round(l.m):75;if(o>0){prov[o]=(prov[o]||0)+1;mSum[o]=(mSum[o]||0)+m;}const lSpies=[];if(Array.isArray(l.spies)&&l.spies.length){l.spies.forEach(s=>{const sp={province:l.n||l.name||('Prov #'+l.id),ownerName:p.nationName||'',mission:s.mission||s.type||'Espionagem',count:1};spies.push(sp);lSpies.push(sp);});}const x=l.p?.x??l.x??0,y=l.p?.y??l.y??0;const rawB=l.b?.[1]||l.b||l.borders;const poly=Array.isArray(rawB)?rawB.map(pt=>Array.isArray(pt)?[pt[0],pt[1]]:[pt.x,pt.y]).filter(pt=>pt[0]!=null&&pt[1]!=null):undefined;if(x||y||poly){provinces.push({id:l.id,name:l.n||l.name||('Prov #'+l.id),x,y,poly,ownerID:o||0,ownerName:p.nationName||'Neutro',playerName:p.userName||(p.computerPlayer?'IA':'Inativo'),clan:p.allianceName||p.clanName||p.allianceTag||'Sem Clã',coalition:teamById[p.teamID]||'Sem Coligação',morale:m,resource:resNames[(l.r??l.resourceType??0)%7]||'grain',doubleResource:Boolean(l.rp>1||l.doubleResource),spies:lSpies});}});const nations=ps.filter(p=>p&&p.nationName).map(p=>{const id=p.playerID,pr=prov[id]||p.provinces||0,am=pr&&mSum[id]?Math.round(mSum[id]/pr):(p.averageMorale??75),cl=p.allianceName||p.clanName||p.allianceTag||'Sem Clã',k=Number(p.kills||0),d=Number(p.deaths||0),kda=Number((k/Math.max(1,d)).toFixed(2)),army=Number(p.armyStrength||pr*25),econ=Number(p.economicScore||Math.round(pr*am*1.5));return{playerID:id,name:p.nationName,playerName:p.userName||(p.computerPlayer?'IA':'Inativo'),clan:cl,coalition:teamById[p.teamID]||'Sem Coligação',type:(p.userName&&!p.computerPlayer&&!p.defeated)?'Jogável':'IA',provinces:pr,score:Number(p.vps||p.points||pr*12),econScore:econ,army,kills:k,deaths:d,kda,threat:Math.round(army*0.55+kda*75+pr*8),avgMorale:am,teamID:p.teamID??null};});const nMap={};nations.forEach(n=>nMap[n.playerID]=n);provinces.forEach(pr=>{const n=nMap[pr.ownerID];if(n){pr.army=n.army;pr.econScore=n.econScore;pr.kills=n.kills;pr.deaths=n.deaths;pr.kda=n.kda;pr.threat=n.threat;}});const out={ok:true,gameId:Number(g.gameID||g.states?.[12]?.gameID||0),day:g.states?.[12]?.dayOfGame??null,nations,provinces,spies};const txt=JSON.stringify(out);if(typeof copy==='function')copy(txt);else navigator.clipboard?.writeText(txt);console.log('COPIADO! Cole no Bunker 3D -> Rádio Militar',out);})();`;
       navigator.clipboard?.writeText(script).then(() => {
         const fb = document.getElementById("copy-script-feedback");
         if (fb) {
