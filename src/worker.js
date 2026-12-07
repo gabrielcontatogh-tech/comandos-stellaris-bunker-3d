@@ -421,39 +421,69 @@ async function handleStaticMapApi(request, mapId, url) {
     return new Response(cached.body, { status: cached.status, headers: h });
   }
 
-  // Fonte oficial da Bytro usada pelo jogo e por bots como Manolo / Conlyse
-  const staticUrls = [
-    `https://static1.bytro.com/fileadmin/mapjson/live/${safeId}.json`,
-    `https://static1.bytro.com/fileadmin/mapjson/live/map_${safeId}.json`,
-    `https://www.supremacy1914.com/fileadmin/mapjson/live/${safeId}.json`,
-  ];
+  // Fonte oficial da Bytro: testa variantes com mapID completo (ex: 224_6) e baseId (ex: 224) em paralelo
+  const baseId = safeId.includes('_') ? safeId.split('_')[0] : '';
+  const idVariants = baseId && baseId !== safeId ? [safeId, baseId] : [safeId];
+  const staticUrls = [];
+  for (const id of idVariants) {
+    staticUrls.push(
+      `https://static1.bytro.com/fileadmin/mapjson/live/${id}.json`,
+      `https://static1.bytro.com/fileadmin/mapjson/s1914/live/${id}.json`,
+      `https://static1.bytro.com/fileadmin/mapjson/sup/live/${id}.json`,
+      `https://static1.bytro.com/fileadmin/mapjson/sup1914/live/${id}.json`,
+      `https://static1.bytro.com/fileadmin/mapjson/${id}.json`,
+      `https://static1.bytro.com/fileadmin/mapjson/live/map_${id}.json`,
+      `https://www.supremacy1914.com/fileadmin/mapjson/live/${id}.json`,
+      `https://www.supremacy1914.com/fileadmin/mapjson/${id}.json`,
+      `https://static1.bytro.com/games/sup/mapjson/${id}.json`,
+      `https://static1.bytro.com/games/s1914/mapjson/${id}.json`
+    );
+  }
 
   let rawMap = null;
-  let lastStatus = 404;
-  for (const u of staticUrls) {
-    try {
-      const res = await fetch(u, {
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-        },
-      });
-      lastStatus = res.status;
-      if (res.ok) {
-        rawMap = await res.json();
-        break;
+  let matchedUrl = null;
+  const attempts = await Promise.all(
+    staticUrls.map(async (u) => {
+      try {
+        const res = await fetch(u, {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          },
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json && (json.locations || json.map?.locations)) {
+            return { ok: true, url: u, status: res.status, json };
+          }
+        }
+        return { ok: false, url: u, status: res.status };
+      } catch (e) {
+        return { ok: false, url: u, status: 0 };
       }
-    } catch {}
+    })
+  );
+
+  const hit = attempts.find((a) => a.ok);
+  if (hit) {
+    rawMap = hit.json;
+    matchedUrl = hit.url;
   }
 
   if (!rawMap) {
+    const lastStatus = attempts.find((a) => a.status > 0)?.status || 404;
     return new Response(
-      JSON.stringify({ ok: false, mapID: safeId, error: `Mapa estático ${safeId} não encontrado na CDN da Bytro (HTTP ${lastStatus}).` }),
+      JSON.stringify({
+        ok: false,
+        mapID: safeId,
+        error: `Mapa estático ${safeId} não encontrado na CDN da Bytro (HTTP ${lastStatus}).`,
+        tried: attempts.map((a) => `${a.status} ${a.url}`),
+      }),
       { status: 502, headers: CORS_HEADERS }
     );
   }
 
-  const locs = extractBytroList(rawMap?.locations);
+  const locs = extractBytroList(rawMap?.locations ?? rawMap?.map?.locations);
   const provinces = [];
   const landProvinceIds = new Set();
   for (const loc of locs) {
@@ -475,13 +505,14 @@ async function handleStaticMapApi(request, mapId, url) {
     });
   }
 
-  const connections = decodeBytroConnectionsB64(rawMap?.connections, landProvinceIds);
+  const connections = decodeBytroConnectionsB64(rawMap?.connections ?? rawMap?.map?.connections, landProvinceIds);
 
   const payload = {
     ok: true,
     mapID: safeId,
-    width: rawMap.width || null,
-    height: rawMap.height || null,
+    sourceUrl: matchedUrl,
+    width: rawMap.width || rawMap.map?.width || null,
+    height: rawMap.height || rawMap.map?.height || null,
     provinceCount: provinces.length,
     provinces,
     connections,
