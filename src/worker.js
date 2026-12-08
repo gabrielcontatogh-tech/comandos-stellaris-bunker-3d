@@ -641,7 +641,7 @@ function extractAllianceFromUserResult(u) {
 async function fetchBytroClansBySiteUserIds(siteUserIds, auth) {
   const map = new Map();
   if (!auth?.uberAuthHash || !auth?.uberAuthTstamp || !auth?.siteUserID) return map;
-  const uniqueIds = [...new Set(siteUserIds.filter((id) => Number(id) > 0).map(Number))].slice(0, 30);
+  const uniqueIds = [...new Set(siteUserIds.filter((id) => Number(id) > 0).map(Number))].slice(0, 42);
   if (uniqueIds.length === 0) return map;
 
   const keycode = 'ingameS1914Ultimate';
