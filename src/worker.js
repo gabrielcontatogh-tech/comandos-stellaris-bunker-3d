@@ -259,12 +259,48 @@ function normalizeFullState(gameId, host, raw) {
     return null;
   };
 
+  const RES_NAMES = ['grain', 'fish', 'iron', 'lumber', 'coal', 'oil', 'gas'];
+  const extractBytroResource = (loc) => {
+    if (!loc || typeof loc !== 'object') return { resource: null, doubleResource: false };
+    // 1) Campo numérico direto: r, rt, resourceType, resourceProductionType
+    const directId = loc.r ?? loc.rt ?? loc.resourceType ?? loc.resourceProductionType;
+    if (typeof directId === 'number' && directId >= 0 && directId < 7) {
+      return {
+        resource: RES_NAMES[directId],
+        doubleResource: Boolean((typeof loc.rp === 'number' && loc.rp > 1) || loc.doubleResource || loc.dr),
+      };
+    }
+    // 2) Mapa de produção por recurso: rps / resourceProductions / rp (ex: { "2": 3000, "20": 500 })
+    const mapCand = loc.rps ?? loc.resourceProductions ?? (loc.rp && typeof loc.rp === 'object' ? loc.rp : null);
+    if (mapCand && typeof mapCand === 'object') {
+      const entries = Array.isArray(mapCand) && mapCand.length === 2 && typeof mapCand[1] === 'object'
+        ? Object.entries(mapCand[1])
+        : Object.entries(mapCand);
+      let bestId = null;
+      let bestVal = 0;
+      for (const [k, v] of entries) {
+        const id = Number(k);
+        const val = Number(v);
+        if (Number.isFinite(id) && id >= 0 && id < 7 && val > bestVal) {
+          bestId = id;
+          bestVal = val;
+        }
+      }
+      if (bestId != null) {
+        return {
+          resource: RES_NAMES[bestId],
+          doubleResource: Boolean(loc.doubleResource || loc.dr || bestVal >= 2500 || (typeof loc.rp === 'number' && loc.rp > 1)),
+        };
+      }
+    }
+    return { resource: null, doubleResource: Boolean((typeof loc.rp === 'number' && loc.rp > 1) || loc.doubleResource) };
+  };
+
   // Agrupa províncias, moral média, coordenadas reais (loc.c), polígonos (loc.b) e espiões por província
   const provByOwner = new Map();
   const moraleSumByOwner = new Map();
   const provinceList = [];
   const spies = [];
-  const resNames = ['grain', 'fish', 'iron', 'lumber', 'coal', 'oil', 'gas'];
   let totalProvinces = 0;
 
   for (const loc of locations) {
@@ -278,6 +314,7 @@ function normalizeFullState(gameId, host, raw) {
     const px = loc.c?.x ?? loc.p?.x ?? loc.x ?? null;
     const py = loc.c?.y ?? loc.p?.y ?? loc.y ?? null;
     const poly = extractBytroPoly(loc);
+    const { resource, doubleResource } = extractBytroResource(loc);
 
     if (owner != null && owner > 0) {
       provByOwner.set(owner, (provByOwner.get(owner) || 0) + 1);
@@ -307,8 +344,8 @@ function normalizeFullState(gameId, host, raw) {
       y: py,
       poly,
       morale,
-      resource: resNames[(loc.r ?? loc.resourceType ?? 0) % 7] || 'grain',
-      doubleResource: Boolean(loc.rp > 1 || loc.doubleResource),
+      resource,
+      doubleResource,
       spies: locSpies,
     });
   }
@@ -519,6 +556,7 @@ async function handleStaticMapApi(request, mapId, url) {
     );
   }
 
+  const RES_NAMES = ['grain', 'fish', 'iron', 'lumber', 'coal', 'oil', 'gas'];
   const locs = extractBytroList(rawMap?.locations);
   const provinces = [];
   const landProvinceIds = new Set();
@@ -531,6 +569,9 @@ async function handleStaticMapApi(request, mapId, url) {
     if (!poly || poly.length < 3) continue;
     const cx = loc.c?.x ?? loc.p?.x ?? poly[0][0];
     const cy = loc.c?.y ?? loc.p?.y ?? poly[0][1];
+    const rId = loc.r ?? loc.rt ?? loc.resourceType ?? loc.resourceProductionType;
+    const resource = typeof rId === 'number' && rId >= 0 && rId < 7 ? RES_NAMES[rId] : null;
+    const doubleResource = Boolean((typeof loc.rp === 'number' && loc.rp > 1) || loc.doubleResource || loc.dr);
     landProvinceIds.add(Number(loc.id));
     provinces.push({
       id: loc.id,
@@ -538,6 +579,8 @@ async function handleStaticMapApi(request, mapId, url) {
       cx,
       cy,
       poly,
+      resource,
+      doubleResource,
     });
   }
 
@@ -599,10 +642,10 @@ async function fetchBytroClansBySiteUserIds(siteUserIds) {
   const map = new Map();
   if (uniqueIds.length === 0) return map;
 
-  // Consulta via Web API pública ("open") da Bytro em paralelo (com fallback seguro se o endpoint exigir sessão)
+  // Consulta via Web API pública ("open") da Bytro com sintaxe PHP properties[]=...
   const results = await Promise.allSettled(
     uniqueIds.map(async (uid) => {
-      const encodedParams = `userID=${uid}&properties=username,alliance,allianceMemberShip`;
+      const encodedParams = `userID=${uid}&properties[]=username&properties[]=alliance&properties[]=allianceMemberShip`;
       const action = 'getUserDetailsFirefly';
       const keycode = 'open';
       const hash = await sha1Hex(keycode + action + encodedParams);
