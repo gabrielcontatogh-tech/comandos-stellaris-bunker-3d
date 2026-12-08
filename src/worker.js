@@ -780,6 +780,55 @@ async function handleGameApi(request, gameId, url, env) {
   }
 }
 
+async function handleDebugClanApi(uid) {
+  const numId = Number(uid);
+  if (!numId) {
+    return new Response(JSON.stringify({ ok: false, error: 'uid inválido' }), { status: 400, headers: CORS_HEADERS });
+  }
+  const tests = [
+    { action: 'getUserDetailsFirefly', params: `userID=${numId}&properties[]=username&properties[]=alliance` },
+    { action: 'getUserDetailsFirefly', params: `userID=${numId}&properties=["username","alliance"]` },
+    { action: 'getUserDetailsFirefly', params: `userID=${numId}&properties=username,alliance` },
+    { action: 'getUserDetailsFirefly', params: `userID=${numId}&userProperties=username,alliance` },
+    { action: 'getUserDetails', params: `userID=${numId}&properties[]=username&properties[]=alliance` },
+    { action: 'getUserDetails', params: `userID=${numId}` },
+  ];
+  const out = await Promise.all(
+    tests.map(async (t) => {
+      try {
+        const keycode = 'open';
+        const hash = await sha1Hex(keycode + t.action + t.params);
+        const b64 = btoa(t.params);
+        const apiUrl = `https://www.supremacy1914.com/index.php?eID=api&key=${keycode}&action=${t.action}&hash=${hash}&outputFormat=json&apiVersion=20141208&L=5`;
+        const res = await fetch(apiUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0 Safari/537.36',
+          },
+          body: `data=${encodeURIComponent(b64)}`,
+        });
+        const text = await res.text();
+        let json = null;
+        try { json = JSON.parse(text); } catch {}
+        return {
+          action: t.action,
+          params: t.params,
+          httpStatus: res.status,
+          resultCode: json?.resultCode,
+          resultMessage: json?.resultMessage,
+          extractedClan: json?.result ? extractAllianceFromUserResult(json.result) : null,
+          resultKeys: json?.result && typeof json.result === 'object' ? Object.keys(json.result) : null,
+          snippet: json ? undefined : text.slice(0, 150),
+        };
+      } catch (e) {
+        return { action: t.action, params: t.params, error: e.message };
+      }
+    })
+  );
+  return new Response(JSON.stringify({ ok: true, uid: numId, tests: out }, null, 2), { status: 200, headers: CORS_HEADERS });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -795,6 +844,10 @@ export default {
       const matchMap = url.pathname.match(/^\/api\/map\/([a-zA-Z0-9_-]+)$/);
       if (matchMap) {
         return handleStaticMapApi(request, matchMap[1], url);
+      }
+      const matchDebugClan = url.pathname.match(/^\/api\/debug\/clan\/(\d+)$/);
+      if (matchDebugClan) {
+        return handleDebugClanApi(matchDebugClan[1]);
       }
       return new Response(
         JSON.stringify({ ok: false, usage: 'GET /api/game/<gameId> ou GET /api/map/<mapId>' }),
