@@ -2937,7 +2937,7 @@
       try {
         const savedProxy = localStorage.getItem("bunker_bytro_proxy") || getDefaultProxyUrl();
         const base = savedProxy.replace(/\/api\/game\/?$/i, "").replace(/\/+$/, "");
-        const res = await fetch(`${base}/api/map/${encodeURIComponent(key)}`);
+        const res = await fetch(`${base}/api/map/${encodeURIComponent(key)}?v=4`);
         let data = null;
         try { data = await res.json(); } catch {}
         if (res.ok && data?.ok && Array.isArray(data.provinces) && data.provinces.length > 0) {
@@ -3996,7 +3996,7 @@
       statusEl.className = "text-[11px] font-mono text-amber-300";
 
       try {
-        const params = new URLSearchParams({ v: "2" });
+        const params = new URLSearchParams({ v: "4" });
         if (bytroHost) params.set("host", bytroHost);
         const res = await fetch(`${baseProxy}/${gameId}?${params.toString()}`);
         const data = await res.json();

@@ -302,6 +302,7 @@ function normalizeFullState(gameId, host, raw) {
   const provinceList = [];
   const spies = [];
   let totalProvinces = 0;
+  let sampleLoc = null;
 
   for (const loc of locations) {
     if (!loc || typeof loc !== 'object') continue;
@@ -309,6 +310,14 @@ function normalizeFullState(gameId, host, raw) {
     if (/sea/i.test(cls) || cls === 'sp') continue;
 
     const owner = loc.o ?? loc.ownerID;
+    if (!sampleLoc && owner != null && owner > 0) {
+      const clone = {};
+      for (const [k, v] of Object.entries(loc)) {
+        if (k === 'b' || k === 'bt' || k === 'borders') continue;
+        clone[k] = v;
+      }
+      sampleLoc = clone;
+    }
     const morale = typeof loc.m === 'number' ? Math.round(loc.m) : typeof loc.morale === 'number' ? Math.round(loc.morale) : 70;
     const provName = loc.n || loc.name || `Província #${loc.id ?? '?'}`;
     const px = loc.c?.x ?? loc.p?.x ?? loc.x ?? null;
@@ -477,6 +486,7 @@ function normalizeFullState(gameId, host, raw) {
     nations: nations.sort((a, b) => b.provinces - a.provinces),
     provinces: enrichedProvinces,
     spies,
+    _debugSampleLoc: sampleLoc,
   };
 }
 
