@@ -421,20 +421,17 @@ async function handleStaticMapApi(request, mapId, url) {
     return new Response(cached.body, { status: cached.status, headers: h });
   }
 
-  // Fonte oficial do Supremacy 1914 (mapJsonServer=static.supremacy1914.com) + fallback Bytro
+  // Fonte oficial do Supremacy 1914: static.supremacy1914.com/fileadmin/mapjson/live/<mapID>@high.json
   const baseId = safeId.includes('_') ? safeId.split('_')[0] : '';
   const idVariants = baseId && baseId !== safeId ? [safeId, baseId] : [safeId];
   const staticUrls = [];
   for (const id of idVariants) {
     staticUrls.push(
+      `https://static.supremacy1914.com/fileadmin/mapjson/live/${id}@high.json`,
+      `https://static.supremacy1914.com/fileadmin/mapjson/live/${id}@low.json`,
       `https://static.supremacy1914.com/fileadmin/mapjson/live/${id}.json`,
-      `https://static.supremacy1914.com/mapjson/live/${id}.json`,
-      `https://static.supremacy1914.com/fileadmin/mapjson/${id}.json`,
-      `https://static.supremacy1914.com/mapjson/${id}.json`,
-      `https://static.supremacy1914.com/fileadmin/mapjson/live/map_${id}.json`,
-      `https://static.supremacy1914.com/maps/${id}.json`,
-      `https://static1.bytro.com/fileadmin/mapjson/live/${id}.json`,
-      `https://www.supremacy1914.com/fileadmin/mapjson/live/${id}.json`
+      `https://static1.bytro.com/fileadmin/mapjson/live/${id}@high.json`,
+      `https://static1.bytro.com/fileadmin/mapjson/live/${id}.json`
     );
   }
 
@@ -451,8 +448,9 @@ async function handleStaticMapApi(request, mapId, url) {
         });
         if (res.ok) {
           const json = await res.json();
-          if (json && (json.locations || json.map?.locations)) {
-            return { ok: true, url: u, status: res.status, json };
+          const root = json?.result?.map || json?.result || json?.map || json;
+          if (root && root.locations) {
+            return { ok: true, url: u, status: res.status, json: root };
           }
         }
         return { ok: false, url: u, status: res.status };
@@ -481,7 +479,7 @@ async function handleStaticMapApi(request, mapId, url) {
     );
   }
 
-  const locs = extractBytroList(rawMap?.locations ?? rawMap?.map?.locations);
+  const locs = extractBytroList(rawMap?.locations);
   const provinces = [];
   const landProvinceIds = new Set();
   for (const loc of locs) {
@@ -503,14 +501,14 @@ async function handleStaticMapApi(request, mapId, url) {
     });
   }
 
-  const connections = decodeBytroConnectionsB64(rawMap?.connections ?? rawMap?.map?.connections, landProvinceIds);
+  const connections = decodeBytroConnectionsB64(rawMap?.connections, landProvinceIds);
 
   const payload = {
     ok: true,
     mapID: safeId,
     sourceUrl: matchedUrl,
-    width: rawMap.width || rawMap.map?.width || null,
-    height: rawMap.height || rawMap.map?.height || null,
+    width: rawMap.width || null,
+    height: rawMap.height || null,
     provinceCount: provinces.length,
     provinces,
     connections,

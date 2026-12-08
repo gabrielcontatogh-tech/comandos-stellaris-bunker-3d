@@ -348,12 +348,11 @@ const server = http.createServer(async (req, res) => {
     const staticUrls = [];
     for (const id of idVariants) {
       staticUrls.push(
+        `https://static.supremacy1914.com/fileadmin/mapjson/live/${id}@high.json`,
+        `https://static.supremacy1914.com/fileadmin/mapjson/live/${id}@low.json`,
         `https://static.supremacy1914.com/fileadmin/mapjson/live/${id}.json`,
-        `https://static.supremacy1914.com/mapjson/live/${id}.json`,
-        `https://static.supremacy1914.com/fileadmin/mapjson/${id}.json`,
-        `https://static.supremacy1914.com/mapjson/${id}.json`,
-        `https://static1.bytro.com/fileadmin/mapjson/live/${id}.json`,
-        `https://www.supremacy1914.com/fileadmin/mapjson/live/${id}.json`
+        `https://static1.bytro.com/fileadmin/mapjson/live/${id}@high.json`,
+        `https://static1.bytro.com/fileadmin/mapjson/live/${id}.json`
       );
     }
     let rawMap = null;
