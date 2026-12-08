@@ -632,9 +632,10 @@ function extractAllianceFromUserResult(u) {
   const al = u.alliance || u.allianceMemberShip?.alliance || u.allianceMembership?.alliance;
   if (typeof al === 'string' && al.trim()) return al.trim();
   if (al && typeof al === 'object') {
-    const tag = al.shortName || al.tag || al.acronym || '';
-    const name = al.name || al.allianceName || '';
-    if (tag && name && !name.includes(tag)) return `[${String(tag).trim()}] ${String(name).trim()}`;
+    const ap = (al.properties && typeof al.properties === 'object') ? al.properties : al;
+    const tag = ap.tag || ap.shortName || ap.acronym || al.tag || al.shortName || '';
+    const name = ap.name || ap.allianceName || al.name || al.allianceName || '';
+    if (tag && name && !String(name).includes(String(tag))) return `[${String(tag).trim()}] ${String(name).trim()}`;
     if (name) return String(name).trim();
     if (tag) return String(tag).trim();
   }
@@ -655,7 +656,7 @@ async function fetchBytroClansBySiteUserIds(siteUserIds) {
   // Consulta via Web API pública ("open") da Bytro com sintaxe PHP properties[]=...
   const results = await Promise.allSettled(
     uniqueIds.map(async (uid) => {
-      const encodedParams = `userID=${uid}&properties[]=username&properties[]=alliance&properties[]=allianceMemberShip`;
+      const encodedParams = `userID=${uid}&properties[]=username&properties[]=alliance`;
       const action = 'getUserDetailsFirefly';
       const keycode = 'open';
       const hash = await sha1Hex(keycode + action + encodedParams);
