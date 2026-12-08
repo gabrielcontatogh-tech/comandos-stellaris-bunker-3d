@@ -223,6 +223,16 @@ function normalizeFullState(gameId, host, raw) {
     ...(states['1']?.teams && typeof states['1'].teams === 'object' ? states['1'].teams : {}),
     ...(rankingState?.teams && typeof rankingState.teams === 'object' ? rankingState.teams : {}),
   };
+  const state25 = states['25'] || {};
+  const s25Alliances = state25?.idToAllianceMap || state25?.alliances || {};
+  for (const [aid, al] of Object.entries(s25Alliances)) {
+    if (!al || typeof al !== 'object') continue;
+    const prof = al.profile || al;
+    const tid = Number(prof.teamID ?? al.allianceID ?? aid);
+    if (prof.name && Number.isFinite(tid)) {
+      teamsMap[tid] = { teamID: tid, name: String(prof.name).trim(), leaderID: prof.leaderID ?? null };
+    }
+  }
   const alliancesMap = states['1']?.alliances || raw?.alliances || {};
   const rankingEntries = rankingState?.ranking?.ranking || rankingState?.ranking || {};
   const locations = extractBytroList(mapState?.map?.locations ?? mapState?.locations);
@@ -556,6 +566,72 @@ async function handleStaticMapApi(request, mapId, url) {
   return response;
 }
 
+async function sha1Hex(str) {
+  const bytes = new TextEncoder().encode(str);
+  const digest = await crypto.subtle.digest('SHA-1', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function extractAllianceFromUserResult(u) {
+  if (!u || typeof u !== 'object') return null;
+  const al = u.alliance || u.allianceMemberShip?.alliance || u.allianceMembership?.alliance;
+  if (typeof al === 'string' && al.trim()) return al.trim();
+  if (al && typeof al === 'object') {
+    const tag = al.shortName || al.tag || al.acronym || '';
+    const name = al.name || al.allianceName || '';
+    if (tag && name && !name.includes(tag)) return `[${String(tag).trim()}] ${String(name).trim()}`;
+    if (name) return String(name).trim();
+    if (tag) return String(tag).trim();
+  }
+  const direct =
+    u.allianceName ||
+    u.allianceShortName ||
+    u.allianceTag ||
+    u.allianceMemberShip?.allianceName ||
+    u.allianceMembership?.allianceName;
+  return direct && String(direct).trim() ? String(direct).trim() : null;
+}
+
+async function fetchBytroClansBySiteUserIds(siteUserIds) {
+  const uniqueIds = [...new Set(siteUserIds.filter((id) => Number(id) > 0).map(Number))].slice(0, 35);
+  const map = new Map();
+  if (uniqueIds.length === 0) return map;
+
+  // Consulta via Web API pública ("open") da Bytro em paralelo (com fallback seguro se o endpoint exigir sessão)
+  const results = await Promise.allSettled(
+    uniqueIds.map(async (uid) => {
+      const encodedParams = `userID=${uid}&properties=username,alliance,allianceMemberShip`;
+      const action = 'getUserDetailsFirefly';
+      const keycode = 'open';
+      const hash = await sha1Hex(keycode + action + encodedParams);
+      const b64 = btoa(encodedParams);
+      const apiUrl = `https://www.supremacy1914.com/index.php?eID=api&key=${keycode}&action=${action}&hash=${hash}&outputFormat=json&apiVersion=20141208&L=5`;
+      const res = await fetch(apiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0 Safari/537.36',
+        },
+        body: `data=${encodeURIComponent(b64)}`,
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      if (json?.resultCode !== 0 || !json?.result) return null;
+      const clan = extractAllianceFromUserResult(json.result);
+      return clan ? [uid, clan] : null;
+    })
+  );
+
+  for (const r of results) {
+    if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+      map.set(r.value[0], r.value[1]);
+    }
+  }
+  return map;
+}
+
 async function handleGameApi(request, gameId, url, env) {
   const bypassCache = url.searchParams.get('fresh') === '1';
   const cache = caches.default;
@@ -583,14 +659,15 @@ async function handleGameApi(request, gameId, url, env) {
     let normalized = normalizeFullState(gameId, fullRes.host, fullRes.result);
 
     // 2) Fallback de modo Observador: alguns shards restringem a consulta consolidada p/ playerID=0,
-    // mas respondem normalmente aos stateTypes individuais (12=jogo, 1=jogadores, 2=ranking/coligações, 3=mapa)
+    // mas respondem normalmente aos stateTypes individuais (12=jogo, 1=jogadores, 2=ranking/coligações, 3=mapa, 25=coligações)
     if (!normalized.mapID || normalized.nations.length === 0 || normalized.provinces.length === 0) {
       const shardOpts = { ...opts, host: fullRes.host };
-      const [s12, s1, s2, s3] = await Promise.allSettled([
+      const [s12, s1, s2, s3, s25] = await Promise.allSettled([
         queryBytro(gameId, 12, env, shardOpts),
         queryBytro(gameId, 1, env, shardOpts),
         queryBytro(gameId, 2, env, shardOpts),
         queryBytro(gameId, 3, env, shardOpts),
+        queryBytro(gameId, 25, env, shardOpts),
       ]);
       const mergedStates = {
         ...(fullRes.result?.states || {}),
@@ -598,8 +675,35 @@ async function handleGameApi(request, gameId, url, env) {
         ...(s1.status === 'fulfilled' && s1.value?.result ? { '1': s1.value.result } : {}),
         ...(s2.status === 'fulfilled' && s2.value?.result ? { '2': s2.value.result } : {}),
         ...(s3.status === 'fulfilled' && s3.value?.result ? { '3': s3.value.result } : {}),
+        ...(s25.status === 'fulfilled' && s25.value?.result ? { '25': s25.value.result } : {}),
       };
       normalized = normalizeFullState(gameId, fullRes.host, { states: mergedStates });
+    }
+
+    // 3) Enriquece clãs globais (mesmo 1+ jogador) via siteUserID usando a Web API da Bytro
+    const missingClanIds = normalized.nations
+      .filter((n) => (!n.clan || n.clan === 'Sem Clã') && Number(n.siteUserID) > 0)
+      .map((n) => Number(n.siteUserID));
+    if (missingClanIds.length > 0) {
+      const clanByUid = await fetchBytroClansBySiteUserIds(missingClanIds);
+      if (clanByUid.size > 0) {
+        const clanCounts = new Map();
+        const clanByPid = new Map();
+        for (const n of normalized.nations) {
+          const found = clanByUid.get(Number(n.siteUserID));
+          if (found) n.clan = found;
+          if (n.clan && n.clan !== 'Sem Clã') {
+            clanCounts.set(n.clan, (clanCounts.get(n.clan) || 0) + 1);
+            clanByPid.set(n.playerID, n.clan);
+          }
+        }
+        for (const pr of normalized.provinces) {
+          if (clanByPid.has(pr.ownerID)) pr.clan = clanByPid.get(pr.ownerID);
+        }
+        normalized.clans = Array.from(clanCounts.entries())
+          .map(([name, count]) => ({ name, count }))
+          .sort((a, b) => b.count - a.count);
+      }
     }
 
     const response = new Response(JSON.stringify(normalized), {
