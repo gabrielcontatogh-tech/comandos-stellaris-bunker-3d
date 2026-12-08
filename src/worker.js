@@ -13,6 +13,9 @@ const FALLBACK_HOSTS = [
   'xgs100.c.bytro.com',
   'xgs50.c.bytro.com',
   'xgs10.c.bytro.com',
+  'xgs8.c.bytro.com',
+  'xgs1.c.bytro.com',
+  'thi-s1914-gs-mpsk.c.bytro.com',
 ];
 const DEFAULT_USER_AUTH = '787925a25d0c072c3eaff5c1eff52829475fd506';
 const CACHE_TTL_SECONDS = 600; // 10 minutos de cache no edge da Cloudflare
@@ -216,9 +219,35 @@ function normalizeFullState(gameId, host, raw) {
   const mapState = states['3'] || raw?.map || {};
   const spyState = states['14'] || states['15'] || raw?.spies || {};
 
-  const teamsMap = rankingState?.teams || {};
+  const teamsMap = {
+    ...(states['1']?.teams && typeof states['1'].teams === 'object' ? states['1'].teams : {}),
+    ...(rankingState?.teams && typeof rankingState.teams === 'object' ? rankingState.teams : {}),
+  };
+  const alliancesMap = states['1']?.alliances || raw?.alliances || {};
   const rankingEntries = rankingState?.ranking?.ranking || rankingState?.ranking || {};
   const locations = extractBytroList(mapState?.map?.locations ?? mapState?.locations);
+
+  const extractClanName = (p) => {
+    if (!p || typeof p !== 'object') return null;
+    const direct =
+      p.allianceName ||
+      p.allianceShortName ||
+      p.allianceTag ||
+      p.clanName ||
+      p.clanTag ||
+      (typeof p.alliance === 'string' ? p.alliance : (p.alliance?.name || p.alliance?.shortName || p.alliance?.tag));
+    if (direct && String(direct).trim()) return String(direct).trim();
+    if (p.allianceID != null && alliancesMap[p.allianceID]) {
+      const a = alliancesMap[p.allianceID];
+      const n = a?.name || a?.shortName || a?.tag;
+      if (n) return String(n).trim();
+    }
+    if (p.userName) {
+      const m = String(p.userName).match(/^\s*[\[\(\{]([^\]\)\}]{2,14})[\]\)\}]\s*/);
+      if (m && m[1]) return m[1].trim();
+    }
+    return null;
+  };
 
   // Agrupa províncias, moral média, coordenadas reais (loc.c), polígonos (loc.b) e espiões por província
   const provByOwner = new Map();
@@ -310,7 +339,7 @@ function normalizeFullState(gameId, host, raw) {
         : p.averageNationalMorale ?? p.averageMorale ?? 70;
 
     const isHuman = Boolean(p.userName && !p.computerPlayer && !p.defeated);
-    const clanName = p.allianceName || p.clanName || p.allianceTag || null;
+    const clanName = extractClanName(p);
     if (clanName) {
       clanCount.set(clanName, (clanCount.get(clanName) || 0) + 1);
     }
@@ -327,6 +356,7 @@ function normalizeFullState(gameId, host, raw) {
 
     const nationObj = {
       playerID: pid,
+      siteUserID: p.siteUserID ?? null,
       name: p.nationName,
       playerName: p.userName || (p.computerPlayer ? 'IA' : 'Inativo'),
       clan: clanName || 'Sem Clã',
@@ -548,9 +578,29 @@ async function handleGameApi(request, gameId, url, env) {
   };
 
   try {
-    // 1 única requisição consolidada (sem stateType -> estado completo) para economizar subrequests
+    // 1) Tenta 1 requisição consolidada (sem stateType -> estado completo) para economizar subrequests
     const fullRes = await queryBytro(gameId, null, env, opts);
-    const normalized = normalizeFullState(gameId, fullRes.host, fullRes.result);
+    let normalized = normalizeFullState(gameId, fullRes.host, fullRes.result);
+
+    // 2) Fallback de modo Observador: alguns shards restringem a consulta consolidada p/ playerID=0,
+    // mas respondem normalmente aos stateTypes individuais (12=jogo, 1=jogadores, 2=ranking/coligações, 3=mapa)
+    if (!normalized.mapID || normalized.nations.length === 0 || normalized.provinces.length === 0) {
+      const shardOpts = { ...opts, host: fullRes.host };
+      const [s12, s1, s2, s3] = await Promise.allSettled([
+        queryBytro(gameId, 12, env, shardOpts),
+        queryBytro(gameId, 1, env, shardOpts),
+        queryBytro(gameId, 2, env, shardOpts),
+        queryBytro(gameId, 3, env, shardOpts),
+      ]);
+      const mergedStates = {
+        ...(fullRes.result?.states || {}),
+        ...(s12.status === 'fulfilled' && s12.value?.result ? { '12': s12.value.result } : {}),
+        ...(s1.status === 'fulfilled' && s1.value?.result ? { '1': s1.value.result } : {}),
+        ...(s2.status === 'fulfilled' && s2.value?.result ? { '2': s2.value.result } : {}),
+        ...(s3.status === 'fulfilled' && s3.value?.result ? { '3': s3.value.result } : {}),
+      };
+      normalized = normalizeFullState(gameId, fullRes.host, { states: mergedStates });
+    }
 
     const response = new Response(JSON.stringify(normalized), {
       status: 200,

@@ -2976,41 +2976,11 @@
       if (!RADIO_MAP_STATE.inited) {
         RADIO_MAP_STATE.inited = true;
         RADIO_MAP_STATE.hitProvinces = [];
+        canvas.style.touchAction = "none";
+        stage.style.touchAction = "none";
         window.addEventListener("resize", resize);
 
-        canvas.addEventListener("click", (e) => {
-          const btn = RADIO_MAP_STATE.retryBtnRect;
-          if (!btn || !LIVE_INTEL?.mapID) return;
-          const rect = canvas.getBoundingClientRect();
-          const mx = e.clientX - rect.left;
-          const my = e.clientY - rect.top;
-          if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
-            ensureStaticMapLoaded(LIVE_INTEL.mapID, true);
-          }
-        });
-
-        canvas.addEventListener("mousedown", (e) => {
-          RADIO_MAP_STATE.isDragging = true;
-          RADIO_MAP_STATE.lastX = e.clientX;
-          RADIO_MAP_STATE.lastY = e.clientY;
-        });
-        window.addEventListener("mouseup", () => { RADIO_MAP_STATE.isDragging = false; });
-
-        canvas.addEventListener("mousemove", (e) => {
-          const rect = canvas.getBoundingClientRect();
-          const mx = e.clientX - rect.left;
-          const my = e.clientY - rect.top;
-
-          if (RADIO_MAP_STATE.isDragging) {
-            RADIO_MAP_STATE.tx += e.clientX - RADIO_MAP_STATE.lastX;
-            RADIO_MAP_STATE.ty += e.clientY - RADIO_MAP_STATE.lastY;
-            RADIO_MAP_STATE.lastX = e.clientX;
-            RADIO_MAP_STATE.lastY = e.clientY;
-            drawRadioMap();
-            return;
-          }
-
-          // Hit-test pixel-exato por PROVÍNCIA individual!
+        const inspectAt = (mx, my) => {
           const ctx = canvas.getContext("2d");
           const dpr = Math.min(window.devicePixelRatio || 1, 2);
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -3059,13 +3029,64 @@
               ${spyHtml}
             `;
             tip.classList.remove("hidden");
-            const left = Math.min(stage.clientWidth - 268, Math.max(10, mx + 16));
-            const top = Math.min(stage.clientHeight - 215, Math.max(10, my - 10));
+            const tipW = Math.min(264, stage.clientWidth - 16);
+            const left = Math.min(Math.max(8, stage.clientWidth - tipW - 8), Math.max(8, mx + 14));
+            const top = Math.min(Math.max(8, stage.clientHeight - 210), Math.max(8, my - 10));
             tip.style.left = `${left}px`;
             tip.style.top = `${top}px`;
           } else if (tip) {
             tip.classList.add("hidden");
           }
+          return hovered;
+        };
+
+        const zoomAtPoint = (factor, cx, cy) => {
+          const W = stage.clientWidth || 800;
+          const H = stage.clientHeight || 420;
+          const oldScale = RADIO_MAP_STATE.scale;
+          const newScale = Math.min(10.0, Math.max(0.6, oldScale * factor));
+          const ratio = newScale / oldScale;
+          const dx = cx - (W / 2 + RADIO_MAP_STATE.tx);
+          const dy = cy - (H / 2 + RADIO_MAP_STATE.ty);
+          RADIO_MAP_STATE.tx -= dx * (ratio - 1);
+          RADIO_MAP_STATE.ty -= dy * (ratio - 1);
+          RADIO_MAP_STATE.scale = newScale;
+          drawRadioMap();
+        };
+
+        canvas.addEventListener("click", (e) => {
+          const btn = RADIO_MAP_STATE.retryBtnRect;
+          if (!btn || !LIVE_INTEL?.mapID) return;
+          const rect = canvas.getBoundingClientRect();
+          const mx = e.clientX - rect.left;
+          const my = e.clientY - rect.top;
+          if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
+            ensureStaticMapLoaded(LIVE_INTEL.mapID, true);
+          }
+        });
+
+        canvas.addEventListener("mousedown", (e) => {
+          RADIO_MAP_STATE.isDragging = true;
+          RADIO_MAP_STATE.lastX = e.clientX;
+          RADIO_MAP_STATE.lastY = e.clientY;
+        });
+        window.addEventListener("mouseup", () => { RADIO_MAP_STATE.isDragging = false; });
+
+        canvas.addEventListener("mousemove", (e) => {
+          const rect = canvas.getBoundingClientRect();
+          const mx = e.clientX - rect.left;
+          const my = e.clientY - rect.top;
+
+          if (RADIO_MAP_STATE.isDragging) {
+            RADIO_MAP_STATE.tx += e.clientX - RADIO_MAP_STATE.lastX;
+            RADIO_MAP_STATE.ty += e.clientY - RADIO_MAP_STATE.lastY;
+            RADIO_MAP_STATE.lastX = e.clientX;
+            RADIO_MAP_STATE.lastY = e.clientY;
+            drawRadioMap();
+            return;
+          }
+
+          inspectAt(mx, my);
         });
 
         canvas.addEventListener("mouseleave", () => {
@@ -3076,14 +3097,111 @@
 
         canvas.addEventListener("wheel", (e) => {
           e.preventDefault();
-          zoomRadioMap(e.deltaY < 0 ? 1.18 : 0.85);
+          const rect = canvas.getBoundingClientRect();
+          zoomAtPoint(e.deltaY < 0 ? 1.18 : 0.85, e.clientX - rect.left, e.clientY - rect.top);
         }, { passive: false });
+
+        // ---- SUPORTE COMPLETO A TOQUE NO CELULAR (1 dedo arrasta, pinça 2 dedos dá zoom suave, toque inspeciona, duplo toque amplia) ----
+        let touchMode = null;
+        let lastPinchDist = 0;
+        let lastMidX = 0, lastMidY = 0;
+        let touchStartX = 0, touchStartY = 0, touchMoved = false;
+        let lastTapTs = 0;
+
+        canvas.addEventListener("touchstart", (e) => {
+          if (e.touches.length === 1) {
+            e.preventDefault();
+            touchMode = "pan";
+            const t = e.touches[0];
+            RADIO_MAP_STATE.lastX = t.clientX;
+            RADIO_MAP_STATE.lastY = t.clientY;
+            touchStartX = t.clientX;
+            touchStartY = t.clientY;
+            touchMoved = false;
+          } else if (e.touches.length === 2) {
+            e.preventDefault();
+            touchMode = "pinch";
+            touchMoved = true;
+            const [t1, t2] = e.touches;
+            lastPinchDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1;
+            lastMidX = (t1.clientX + t2.clientX) / 2;
+            lastMidY = (t1.clientY + t2.clientY) / 2;
+          }
+        }, { passive: false });
+
+        canvas.addEventListener("touchmove", (e) => {
+          if (e.touches.length === 1 && touchMode === "pan") {
+            e.preventDefault();
+            const t = e.touches[0];
+            const dx = t.clientX - RADIO_MAP_STATE.lastX;
+            const dy = t.clientY - RADIO_MAP_STATE.lastY;
+            if (Math.hypot(t.clientX - touchStartX, t.clientY - touchStartY) > 6) touchMoved = true;
+            RADIO_MAP_STATE.tx += dx;
+            RADIO_MAP_STATE.ty += dy;
+            RADIO_MAP_STATE.lastX = t.clientX;
+            RADIO_MAP_STATE.lastY = t.clientY;
+            drawRadioMap();
+          } else if (e.touches.length === 2) {
+            e.preventDefault();
+            const [t1, t2] = e.touches;
+            const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1;
+            const midX = (t1.clientX + t2.clientX) / 2;
+            const midY = (t1.clientY + t2.clientY) / 2;
+            if (touchMode !== "pinch") {
+              touchMode = "pinch";
+              lastPinchDist = dist;
+              lastMidX = midX;
+              lastMidY = midY;
+              return;
+            }
+            const rect = canvas.getBoundingClientRect();
+            RADIO_MAP_STATE.tx += midX - lastMidX;
+            RADIO_MAP_STATE.ty += midY - lastMidY;
+            const factor = dist / Math.max(1, lastPinchDist);
+            zoomAtPoint(factor, midX - rect.left, midY - rect.top);
+            lastPinchDist = dist;
+            lastMidX = midX;
+            lastMidY = midY;
+          }
+        }, { passive: false });
+
+        canvas.addEventListener("touchend", (e) => {
+          if (e.touches.length === 1 && touchMode === "pinch") {
+            touchMode = "pan";
+            RADIO_MAP_STATE.lastX = e.touches[0].clientX;
+            RADIO_MAP_STATE.lastY = e.touches[0].clientY;
+            return;
+          }
+          if (e.touches.length === 0) {
+            if (!touchMoved && touchMode === "pan") {
+              const rect = canvas.getBoundingClientRect();
+              const mx = touchStartX - rect.left;
+              const my = touchStartY - rect.top;
+              const btn = RADIO_MAP_STATE.retryBtnRect;
+              if (btn && LIVE_INTEL?.mapID && mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
+                ensureStaticMapLoaded(LIVE_INTEL.mapID, true);
+              } else {
+                const now = Date.now();
+                if (now - lastTapTs < 300) {
+                  zoomAtPoint(1.65, mx, my);
+                  lastTapTs = 0;
+                } else {
+                  lastTapTs = now;
+                  inspectAt(mx, my);
+                }
+              }
+            }
+            touchMode = null;
+          }
+        }, { passive: false });
+
+        canvas.addEventListener("touchcancel", () => { touchMode = null; });
       }
       resize();
     }
 
     function zoomRadioMap(factor) {
-      RADIO_MAP_STATE.scale = Math.min(5.0, Math.max(0.65, RADIO_MAP_STATE.scale * factor));
+      RADIO_MAP_STATE.scale = Math.min(10.0, Math.max(0.6, RADIO_MAP_STATE.scale * factor));
       drawRadioMap();
     }
 
@@ -3787,8 +3905,8 @@
     }
 
     function copyGameExtractorScript() {
-      // Extrator universal (padrão Manolo/Bytro): extrai mapID, decodifica Base64 l.b (uint16 BE) sem corromper strings, usa loc.c, ignora SeaProvince e observador (playerID<=0)!
-      const script = `(()=>{const g=window.hup?.gameState;if(!g){alert('Abra uma partida do Supremacy 1914 primeiro!');return;}const getList=v=>{if(!v)return[];if(Array.isArray(v))return v.length===2&&typeof v[0]==='string'&&Array.isArray(v[1])?v[1]:v;return typeof v==='object'?Object.values(v):[];};const decB64=b=>{if(!b||typeof b!=='string')return undefined;try{const s=atob(b),pts=[];for(let i=0;i+3<s.length;i+=4){pts.push([(s.charCodeAt(i)<<8)|s.charCodeAt(i+1),(s.charCodeAt(i+2)<<8)|s.charCodeAt(i+3)]);}return pts.length>=3?pts:undefined;}catch{return undefined;}};const getPoly=l=>{const raw=l?.b??l?.borders;if(!raw)return undefined;if(typeof raw==='string')return decB64(raw);if(Array.isArray(raw)){let arr=raw;if(raw.length===2&&typeof raw[0]==='string'){if(typeof raw[1]==='string')return decB64(raw[1]);if(Array.isArray(raw[1]))arr=raw[1];}const pts=arr.map(pt=>Array.isArray(pt)?[pt[0],pt[1]]:[pt?.x,pt?.y]).filter(pt=>pt[0]!=null&&pt[1]!=null);return pts.length>=3?pts:undefined;}return undefined;};const mapObj=g.getMapState?.()?.map||g.states?.[3]?.map||{};const mapID=mapObj.mapID??g.states?.[3]?.mapID??g.states?.[12]?.mapID??null;const ps=Object.values(g.getPlayerState?.()?.players||g.states?.[1]?.players||{});const locs=getList(mapObj.locations??g.states?.[3]?.locations);const teams=Object.values(g.states?.[2]?.teams||{});const resNames=['grain','fish','iron','lumber','coal','oil','gas'];const teamById={};teams.forEach(t=>{if(t&&t.teamID!=null)teamById[t.teamID]=t.name||'Coligação';});const pById={};ps.forEach(p=>{if(p&&Number(p.playerID)>0)pById[Number(p.playerID)]=p;});const prov={},mSum={},spies=[],provinces=[];locs.forEach(l=>{if(!l||typeof l!=='object')return;const cls=String(l['@c']||'');if(/sea/i.test(cls)||cls==='sp')return;const o=Number(l.o??l.ownerID??0);const p=pById[o]||{};const m=typeof l.m==='number'?Math.round(l.m):75;if(o>0){prov[o]=(prov[o]||0)+1;mSum[o]=(mSum[o]||0)+m;}const lSpies=[];if(Array.isArray(l.spies)&&l.spies.length){l.spies.forEach(s=>{const sp={province:l.n||l.name||('Prov #'+l.id),ownerName:p.nationName||'',mission:s.mission||s.type||'Espionagem',count:1};spies.push(sp);lSpies.push(sp);});}const x=l.c?.x??l.p?.x??l.x??0,y=l.c?.y??l.p?.y??l.y??0;const poly=getPoly(l);if(x||y||poly||o>0){provinces.push({id:l.id,name:l.n||l.name||('Prov #'+l.id),x,y,poly,ownerID:o,ownerName:p.nationName||'Neutro',playerName:p.userName||(p.computerPlayer?'IA':'Inativo'),clan:p.allianceName||p.clanName||p.allianceTag||'Sem Clã',coalition:teamById[p.teamID]||'Sem Coligação',morale:m,resource:resNames[(l.r??l.resourceType??0)%7]||'grain',doubleResource:Boolean(l.rp>1||l.doubleResource),spies:lSpies});}});const nations=ps.filter(p=>p&&p.nationName&&Number(p.playerID)>0).map(p=>{const id=Number(p.playerID),pr=prov[id]||p.provinces||0,am=pr&&mSum[id]?Math.round(mSum[id]/pr):Math.round(p.averageNationalMorale??p.averageMorale??75),cl=p.allianceName||p.clanName||p.allianceTag||'Sem Clã',k=Number(p.kills||0),d=Number(p.deaths||0),kda=Number((k/Math.max(1,d)).toFixed(2)),army=Number(p.armyStrength||pr*25),econ=Number(p.economicScore||Math.round(pr*am*1.5));return{playerID:id,name:p.nationName,playerName:p.userName||(p.computerPlayer?'IA':'Inativo'),clan:cl,coalition:teamById[p.teamID]||'Sem Coligação',type:(p.userName&&!p.computerPlayer&&!p.defeated)?'Jogável':'IA',provinces:pr,score:Number(p.vps||p.points||pr*12),econScore:econ,army,kills:k,deaths:d,kda,threat:Math.round(army*0.55+kda*75+pr*8),avgMorale:am,teamID:p.teamID??null,labelX:p.nationLabelCoord?.x??null,labelY:p.nationLabelCoord?.y??null};});const nMap={};nations.forEach(n=>nMap[n.playerID]=n);provinces.forEach(pr=>{const n=nMap[pr.ownerID];if(n){pr.army=n.army;pr.econScore=n.econScore;pr.kills=n.kills;pr.deaths=n.deaths;pr.kda=n.kda;pr.threat=n.threat;}});const out={ok:true,gameId:Number(g.gameID||g.states?.[12]?.gameID||0),mapID:mapID!=null?String(mapID):null,day:g.states?.[12]?.dayOfGame??null,nations,provinces,spies};const txt=JSON.stringify(out);if(typeof copy==='function')copy(txt);else navigator.clipboard?.writeText(txt);console.log('COPIADO! mapID:',out.mapID,'países:',nations.length,'províncias:',provinces.length,'c/ polígono:',provinces.filter(p=>p.poly).length);})();`;
+      // Extrator universal (funciona dentro da partida E como observador/guest via iframe!): extrai mapID, polígonos Base64 l.b, loc.c, clãs e coligações!
+      const script = `(()=>{const w=window.hup?.gameState?window:(document.querySelector('iframe#ifm,iframe[src*="s1914-client"]')?.contentWindow||window);const g=w.hup?.gameState;if(!g){alert('Abra uma partida (ou modo observador) do Supremacy 1914 primeiro!');return;}const getList=v=>{if(!v)return[];if(Array.isArray(v))return v.length===2&&typeof v[0]==='string'&&Array.isArray(v[1])?v[1]:v;return typeof v==='object'?Object.values(v):[];};const decB64=b=>{if(!b||typeof b!=='string')return undefined;try{const s=atob(b),pts=[];for(let i=0;i+3<s.length;i+=4){pts.push([(s.charCodeAt(i)<<8)|s.charCodeAt(i+1),(s.charCodeAt(i+2)<<8)|s.charCodeAt(i+3)]);}return pts.length>=3?pts:undefined;}catch{return undefined;}};const getPoly=l=>{const raw=l?.b??l?.borders;if(!raw)return undefined;if(typeof raw==='string')return decB64(raw);if(Array.isArray(raw)){let arr=raw;if(raw.length===2&&typeof raw[0]==='string'){if(typeof raw[1]==='string')return decB64(raw[1]);if(Array.isArray(raw[1]))arr=raw[1];}const pts=arr.map(pt=>Array.isArray(pt)?[pt[0],pt[1]]:[pt?.x,pt?.y]).filter(pt=>pt[0]!=null&&pt[1]!=null);return pts.length>=3?pts:undefined;}return undefined;};const mapObj=g.getMapState?.()?.map||g.states?.[3]?.map||{};const mapID=mapObj.mapID??g.states?.[3]?.mapID??g.states?.[12]?.mapID??null;const pState=g.getPlayerState?.()||g.states?.[1]||{};const ps=Object.values(pState.players||{});const locs=getList(mapObj.locations??g.states?.[3]?.locations);const teamsObj={...(pState.teams||{}),...(g.states?.[2]?.teams||{})};const alliancesMap=pState.alliances||w.hup?.alliances||{};const resNames=['grain','fish','iron','lumber','coal','oil','gas'];const teamById={};Object.entries(teamsObj).forEach(([k,t])=>{if(t&&typeof t==='object')teamById[Number(t.teamID??k)]=t.name||'Coligação';});const getClan=p=>{if(!p)return'Sem Clã';const d=p.allianceName||p.allianceShortName||p.allianceTag||p.clanName||p.clanTag||(typeof p.alliance==='string'?p.alliance:(p.alliance?.name||p.alliance?.shortName||p.alliance?.tag));if(d&&String(d).trim())return String(d).trim();if(p.allianceID!=null&&alliancesMap[p.allianceID]){const a=alliancesMap[p.allianceID];const n=a?.name||a?.shortName||a?.tag;if(n)return String(n).trim();}if(p.userName){const m=String(p.userName).match(/^\\s*[\\[\\(\\{]([^\\]\\)\\}]{2,14})[\\]\\)\\}]\\s*/);if(m&&m[1])return m[1].trim();}return'Sem Clã';};const pById={};ps.forEach(p=>{if(p&&Number(p.playerID)>0)pById[Number(p.playerID)]=p;});const prov={},mSum={},spies=[],provinces=[];locs.forEach(l=>{if(!l||typeof l!=='object')return;const cls=String(l['@c']||'');if(/sea/i.test(cls)||cls==='sp')return;const o=Number(l.o??l.ownerID??0);const p=pById[o]||{};const m=typeof l.m==='number'?Math.round(l.m):75;if(o>0){prov[o]=(prov[o]||0)+1;mSum[o]=(mSum[o]||0)+m;}const lSpies=[];if(Array.isArray(l.spies)&&l.spies.length){l.spies.forEach(s=>{const sp={province:l.n||l.name||('Prov #'+l.id),ownerName:p.nationName||'',mission:s.mission||s.type||'Espionagem',count:1};spies.push(sp);lSpies.push(sp);});}const x=l.c?.x??l.p?.x??l.x??0,y=l.c?.y??l.p?.y??l.y??0;const poly=getPoly(l);if(x||y||poly||o>0){provinces.push({id:l.id,name:l.n||l.name||('Prov #'+l.id),x,y,poly,ownerID:o,ownerName:p.nationName||'Neutro',playerName:p.userName||(p.computerPlayer?'IA':'Inativo'),clan:getClan(p),coalition:teamById[Number(p.teamID)]||'Sem Coligação',morale:m,resource:resNames[(l.r??l.resourceType??0)%7]||'grain',doubleResource:Boolean(l.rp>1||l.doubleResource),spies:lSpies});}});const nations=ps.filter(p=>p&&p.nationName&&Number(p.playerID)>0).map(p=>{const id=Number(p.playerID),pr=prov[id]||p.provinces||0,am=pr&&mSum[id]?Math.round(mSum[id]/pr):Math.round(p.averageNationalMorale??p.averageMorale??75),cl=getClan(p),k=Number(p.kills||0),d=Number(p.deaths||0),kda=Number((k/Math.max(1,d)).toFixed(2)),army=Number(p.armyStrength||pr*25),econ=Number(p.economicScore||Math.round(pr*am*1.5));return{playerID:id,siteUserID:p.siteUserID??null,name:p.nationName,playerName:p.userName||(p.computerPlayer?'IA':'Inativo'),clan:cl,coalition:teamById[Number(p.teamID)]||'Sem Coligação',type:(p.userName&&!p.computerPlayer&&!p.defeated)?'Jogável':'IA',provinces:pr,score:Number(p.vps||p.points||pr*12),econScore:econ,army,kills:k,deaths:d,kda,threat:Math.round(army*0.55+kda*75+pr*8),avgMorale:am,teamID:p.teamID??null,labelX:p.nationLabelCoord?.x??null,labelY:p.nationLabelCoord?.y??null};});const nMap={};nations.forEach(n=>nMap[n.playerID]=n);provinces.forEach(pr=>{const n=nMap[pr.ownerID];if(n){pr.army=n.army;pr.econScore=n.econScore;pr.kills=n.kills;pr.deaths=n.deaths;pr.kda=n.kda;pr.threat=n.threat;}});const out={ok:true,gameId:Number(g.gameID||g.states?.[12]?.gameID||0),mapID:mapID!=null?String(mapID):null,day:g.states?.[12]?.dayOfGame??null,nations,provinces,spies};const txt=JSON.stringify(out);if(typeof copy==='function')copy(txt);else navigator.clipboard?.writeText(txt);console.log('COPIADO! mapID:',out.mapID,'países:',nations.length,'províncias:',provinces.length,'c/ polígono:',provinces.filter(p=>p.poly).length);})();`;
       navigator.clipboard?.writeText(script).then(() => {
         const fb = document.getElementById("copy-script-feedback");
         if (fb) {
