@@ -302,7 +302,6 @@ function normalizeFullState(gameId, host, raw) {
   const provinceList = [];
   const spies = [];
   let totalProvinces = 0;
-  let sampleLoc = null;
 
   for (const loc of locations) {
     if (!loc || typeof loc !== 'object') continue;
@@ -310,14 +309,6 @@ function normalizeFullState(gameId, host, raw) {
     if (/sea/i.test(cls) || cls === 'sp') continue;
 
     const owner = loc.o ?? loc.ownerID;
-    if (!sampleLoc && owner != null && owner > 0) {
-      const clone = {};
-      for (const [k, v] of Object.entries(loc)) {
-        if (k === 'b' || k === 'bt' || k === 'borders') continue;
-        clone[k] = v;
-      }
-      sampleLoc = clone;
-    }
     const morale = typeof loc.m === 'number' ? Math.round(loc.m) : typeof loc.morale === 'number' ? Math.round(loc.morale) : 70;
     const provName = loc.n || loc.name || `Província #${loc.id ?? '?'}`;
     const px = loc.c?.x ?? loc.p?.x ?? loc.x ?? null;
@@ -486,7 +477,6 @@ function normalizeFullState(gameId, host, raw) {
     nations: nations.sort((a, b) => b.provinces - a.provinces),
     provinces: enrichedProvinces,
     spies,
-    _debugSampleLoc: sampleLoc,
   };
 }
 
@@ -648,20 +638,20 @@ function extractAllianceFromUserResult(u) {
   return direct && String(direct).trim() ? String(direct).trim() : null;
 }
 
-async function fetchBytroClansBySiteUserIds(siteUserIds) {
-  const uniqueIds = [...new Set(siteUserIds.filter((id) => Number(id) > 0).map(Number))].slice(0, 35);
+async function fetchBytroClansBySiteUserIds(siteUserIds, auth) {
   const map = new Map();
+  if (!auth?.uberAuthHash || !auth?.uberAuthTstamp || !auth?.siteUserID) return map;
+  const uniqueIds = [...new Set(siteUserIds.filter((id) => Number(id) > 0).map(Number))].slice(0, 30);
   if (uniqueIds.length === 0) return map;
 
-  // Consulta via Web API pública ("open") da Bytro com sintaxe PHP properties[]=...
+  const keycode = 'ingameS1914Ultimate';
+  const action = 'getUserDetailsFirefly';
   const results = await Promise.allSettled(
     uniqueIds.map(async (uid) => {
-      const encodedParams = `userID=${uid}&properties[]=username&properties[]=alliance`;
-      const action = 'getUserDetailsFirefly';
-      const keycode = 'open';
-      const hash = await sha1Hex(keycode + action + encodedParams);
+      const encodedParams = `userID=${uid}&properties[0]=username&properties[1]=alliance&authTstamp=${auth.uberAuthTstamp}&authUserID=${auth.siteUserID}&source=browser-desktop`;
+      const hash = await sha1Hex(keycode + action + encodedParams + auth.uberAuthHash);
       const b64 = btoa(encodedParams);
-      const apiUrl = `https://www.supremacy1914.com/index.php?eID=api&key=${keycode}&action=${action}&hash=${hash}&outputFormat=json&apiVersion=20141208&L=5`;
+      const apiUrl = `https://www.supremacy1914.com/index.php?eID=api&key=${keycode}&action=${action}&hash=${hash}&outputFormat=json&apiVersion=20141208&L=5&source=browser-desktop`;
       const res = await fetch(apiUrl, {
         method: 'POST',
         headers: {
@@ -734,12 +724,17 @@ async function handleGameApi(request, gameId, url, env) {
       normalized = normalizeFullState(gameId, fullRes.host, { states: mergedStates });
     }
 
-    // 3) Enriquece clãs globais (mesmo 1+ jogador) via siteUserID usando a Web API da Bytro
+    // 3) Enriquece clãs globais (mesmo 1+ jogador) quando há sessão autenticada (BYTRO_UBER_AUTH_HASH no Worker)
+    const clanAuth = {
+      uberAuthHash: url.searchParams.get('uberAuthHash') || env?.BYTRO_UBER_AUTH_HASH || '',
+      uberAuthTstamp: url.searchParams.get('uberAuthTstamp') || env?.BYTRO_UBER_AUTH_TSTAMP || '',
+      siteUserID: url.searchParams.get('siteUserID') || env?.BYTRO_SITE_USER_ID || '',
+    };
     const missingClanIds = normalized.nations
       .filter((n) => (!n.clan || n.clan === 'Sem Clã') && Number(n.siteUserID) > 0)
       .map((n) => Number(n.siteUserID));
-    if (missingClanIds.length > 0) {
-      const clanByUid = await fetchBytroClansBySiteUserIds(missingClanIds);
+    if (missingClanIds.length > 0 && clanAuth.uberAuthHash && clanAuth.uberAuthTstamp && clanAuth.siteUserID) {
+      const clanByUid = await fetchBytroClansBySiteUserIds(missingClanIds, clanAuth);
       if (clanByUid.size > 0) {
         const clanCounts = new Map();
         const clanByPid = new Map();
@@ -780,55 +775,6 @@ async function handleGameApi(request, gameId, url, env) {
   }
 }
 
-async function handleDebugClanApi(uid) {
-  const numId = Number(uid);
-  if (!numId) {
-    return new Response(JSON.stringify({ ok: false, error: 'uid inválido' }), { status: 400, headers: CORS_HEADERS });
-  }
-  const tests = [
-    { action: 'getUserDetailsFirefly', params: `userID=${numId}&properties[]=username&properties[]=alliance` },
-    { action: 'getUserDetailsFirefly', params: `userID=${numId}&properties=["username","alliance"]` },
-    { action: 'getUserDetailsFirefly', params: `userID=${numId}&properties=username,alliance` },
-    { action: 'getUserDetailsFirefly', params: `userID=${numId}&userProperties=username,alliance` },
-    { action: 'getUserDetails', params: `userID=${numId}&properties[]=username&properties[]=alliance` },
-    { action: 'getUserDetails', params: `userID=${numId}` },
-  ];
-  const out = await Promise.all(
-    tests.map(async (t) => {
-      try {
-        const keycode = 'open';
-        const hash = await sha1Hex(keycode + t.action + t.params);
-        const b64 = btoa(t.params);
-        const apiUrl = `https://www.supremacy1914.com/index.php?eID=api&key=${keycode}&action=${t.action}&hash=${hash}&outputFormat=json&apiVersion=20141208&L=5`;
-        const res = await fetch(apiUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0 Safari/537.36',
-          },
-          body: `data=${encodeURIComponent(b64)}`,
-        });
-        const text = await res.text();
-        let json = null;
-        try { json = JSON.parse(text); } catch {}
-        return {
-          action: t.action,
-          params: t.params,
-          httpStatus: res.status,
-          resultCode: json?.resultCode,
-          resultMessage: json?.resultMessage,
-          extractedClan: json?.result ? extractAllianceFromUserResult(json.result) : null,
-          resultKeys: json?.result && typeof json.result === 'object' ? Object.keys(json.result) : null,
-          snippet: json ? undefined : text.slice(0, 150),
-        };
-      } catch (e) {
-        return { action: t.action, params: t.params, error: e.message };
-      }
-    })
-  );
-  return new Response(JSON.stringify({ ok: true, uid: numId, tests: out }, null, 2), { status: 200, headers: CORS_HEADERS });
-}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -844,10 +790,6 @@ export default {
       const matchMap = url.pathname.match(/^\/api\/map\/([a-zA-Z0-9_-]+)$/);
       if (matchMap) {
         return handleStaticMapApi(request, matchMap[1], url);
-      }
-      const matchDebugClan = url.pathname.match(/^\/api\/debug\/clan\/(\d+)$/);
-      if (matchDebugClan) {
-        return handleDebugClanApi(matchDebugClan[1]);
       }
       return new Response(
         JSON.stringify({ ok: false, usage: 'GET /api/game/<gameId> ou GET /api/map/<mapId>' }),
