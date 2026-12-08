@@ -648,7 +648,7 @@ async function fetchBytroClansBySiteUserIds(siteUserIds, auth) {
   const action = 'getUserDetailsFirefly';
   const results = await Promise.allSettled(
     uniqueIds.map(async (uid) => {
-      const encodedParams = `userID=${uid}&properties[0]=username&properties[1]=alliance&authTstamp=${auth.uberAuthTstamp}&authUserID=${auth.siteUserID}&source=browser-desktop`;
+      const encodedParams = `userID=${uid}&username=1&alliance=1&authTstamp=${auth.uberAuthTstamp}&authUserID=${auth.siteUserID}&source=browser-desktop`;
       const hash = await sha1Hex(keycode + action + encodedParams + auth.uberAuthHash);
       const b64 = btoa(encodedParams);
       const apiUrl = `https://www.supremacy1914.com/index.php?eID=api&key=${keycode}&action=${action}&hash=${hash}&outputFormat=json&apiVersion=20141208&L=5&source=browser-desktop`;
